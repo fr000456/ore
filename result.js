@@ -181,7 +181,7 @@
   // kaiseki.js の saveAllHorsesForRace と同じロジック:
   // 隠しiframeを2枚使い最大2頭並列で馬ページを描画させ、
   // handleIframeHorsePage が /save_horse_for_race へPOST→postMessageで結果を受け取る
-  async function saveAllHorsesForRace(horseIds, cutoffDate, statusEl) {
+  async function saveAllHorsesForRace(horseIds, cutoffDate, statusEl, skipBeforeDate) {
     const results = { saved: 0, skipped: 0, failed: [] };
     const CONCURRENCY = 2;
     const total = horseIds.length;
@@ -204,17 +204,17 @@
 
     // 1頭分の処理。iframe読み込みまで行った場合は true、事前スキップなら false を返す
     async function processOne(iframe, horseId) {
-      // DB事前チェック: cutoffDateより前の過去走が保存済みならnetkeibaにアクセスせずスキップ
+      // DB事前チェック: skipBeforeDate（レース日）以前の過去走が保存済みならnetkeibaにアクセスせずスキップ
       try {
         const statusRes = await fetch(
-          `http://localhost:5000/horse_save_status/${horseId}?before=${encodeURIComponent(cutoffDate)}`,
+          `http://localhost:5000/horse_save_status/${horseId}?before=${encodeURIComponent(skipBeforeDate || cutoffDate)}`,
         );
         if (statusRes.ok) {
           const status = await statusRes.json();
           if (status.skip) {
             results.skipped++;
             console.log(
-              `[horse save] ${horseId} 既存スキップ: 登録済み日付=${status.saved_through_date}, 今回日付=${cutoffDate}`,
+              `[horse save] ${horseId} 既存スキップ: 登録済み日付=${status.saved_through_date}, 今回日付=${skipBeforeDate || cutoffDate}`,
             );
             statusEl.textContent = `[${doneCount}/${total}頭] 既存データのためスキップ (${horseId})`;
             return false;
@@ -339,6 +339,8 @@
         // 出走馬の馬詳細（プロフィール＋過去走）を kaiseki.js と同じ
         // iframe描画待ちロジックで保存。カットオフはレース翌日とし、
         // 今回のレース結果も horse_data_dtl に含める。
+        // スキップ判定はレース日で行う（当日結果は save_race_page で
+        // 保存済みなので、出走表側で保存済みの馬はiframe取得も不要）。
         const horseIds = collectHorseIds(table);
         if (horseIds.length === 0) {
           status.textContent += "（出走馬IDが見つかりません）";
@@ -347,6 +349,7 @@
             horseIds,
             nextDay(saveResult.race.race_date),
             status,
+            saveResult.race.race_date,
           );
         }
       } catch (error) {
