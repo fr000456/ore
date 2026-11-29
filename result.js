@@ -179,27 +179,31 @@
   }
 
   // kaiseki.js の saveAllHorsesForRace と同じロジック:
-  // 隠しiframeで馬ページを1頭ずつ描画させ、kaiseki.js側の
+  // 隠しiframeを2枚使い最大2頭並列で馬ページを描画させ、
   // handleIframeHorsePage が /save_horse_for_race へPOST→postMessageで結果を受け取る
   async function saveAllHorsesForRace(horseIds, cutoffDate, statusEl) {
     const results = { saved: 0, skipped: 0, failed: [] };
+    const CONCURRENCY = 2;
+    const total = horseIds.length;
 
-    let iframe = document.getElementById("horseSaveFrame");
-    if (!iframe) {
-      iframe = document.createElement("iframe");
-      iframe.id = "horseSaveFrame";
-      iframe.style.position = "fixed";
-      iframe.style.width = "1px";
-      iframe.style.height = "1px";
-      iframe.style.left = "-9999px";
-      iframe.style.top = "-9999px";
-      iframe.style.visibility = "hidden";
-      document.body.appendChild(iframe);
+    const iframes = [];
+    for (let s = 0; s < CONCURRENCY; s++) {
+      const f = document.createElement("iframe");
+      f.style.position = "fixed";
+      f.style.width = "1px";
+      f.style.height = "1px";
+      f.style.left = "-9999px";
+      f.style.top = "-9999px";
+      f.style.visibility = "hidden";
+      document.body.appendChild(f);
+      iframes.push(f);
     }
 
-    for (let i = 0; i < horseIds.length; i++) {
-      const horseId = horseIds[i];
+    let nextIndex = 0;
+    let doneCount = 0;
 
+    // 1頭分の処理。iframe読み込みまで行った場合は true、事前スキップなら false を返す
+    async function processOne(iframe, horseId) {
       // DB事前チェック: cutoffDateより前の過去走が保存済みならnetkeibaにアクセスせずスキップ
       try {
         const statusRes = await fetch(
@@ -212,8 +216,8 @@
             console.log(
               `[horse save] ${horseId} 既存スキップ: 登録済み日付=${status.saved_through_date}, 今回日付=${cutoffDate}`,
             );
-            statusEl.textContent = `[${i + 1}/${horseIds.length}頭] 既存データのためスキップ (${horseId})`;
-            continue;
+            statusEl.textContent = `[${doneCount}/${total}頭] 既存データのためスキップ (${horseId})`;
+            return false;
           }
         }
       } catch (e) {
@@ -223,7 +227,7 @@
         );
       }
 
-      statusEl.textContent = `[${i + 1}/${horseIds.length}頭] 馬データ描画・保存中... (${horseId})`;
+      statusEl.textContent = `[${doneCount}/${total}頭] 馬データ描画・保存中... (${horseId})`;
 
       try {
         const result = await new Promise((resolve) => {
@@ -266,17 +270,31 @@
         console.error(`[horse save] ${horseId} 失敗:`, error);
         results.failed.push({ horseId, reason: error.message });
       }
+      return true;
+    }
 
-      // アクセス制限防止のためのインターバル（約1秒）
-      if (i < horseIds.length - 1) {
-        statusEl.textContent = `[${i + 1}/${horseIds.length}頭] 待機中...`;
-        await new Promise((r) => setTimeout(r, 1000));
+    // 各ワーカーが自分のiframeでキューから順に処理する
+    async function worker(iframe) {
+      while (nextIndex < horseIds.length) {
+        const horseId = horseIds[nextIndex++];
+        const didFetch = await processOne(iframe, horseId);
+        doneCount++;
+        // アクセス制限防止のためのインターバル（約1秒）。事前スキップ時はnetkeibaに
+        // アクセスしていないので待機しない
+        if (didFetch && nextIndex < horseIds.length) {
+          statusEl.textContent = `[${doneCount}/${total}頭] 待機中...`;
+          await new Promise((r) => setTimeout(r, 1000));
+        }
       }
     }
 
-    if (iframe && iframe.parentNode) {
-      iframe.parentNode.removeChild(iframe);
-    }
+    await Promise.all(iframes.map((f) => worker(f)));
+
+    iframes.forEach((f) => {
+      if (f && f.parentNode) {
+        f.parentNode.removeChild(f);
+      }
+    });
 
     // 保存完了後、horseHtmlCache を破棄して最新DBデータを読めるようにする
     if (typeof horseHtmlCache !== "undefined") {
