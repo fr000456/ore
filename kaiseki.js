@@ -1402,7 +1402,7 @@
     // Historical races use a model trained only on races before that date.
     $.ajax({
       url: isHistoricalRace
-        ? "http://127.0.0.1:5000/backtest/run"
+        ? "http://127.0.0.1:5000/backtest/run_v2"
         : "http://127.0.0.1:5000/predict_v2",
       method: "POST",
       contentType: "application/json",

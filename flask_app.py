@@ -1165,6 +1165,53 @@ def run_backtest():
     })
 
 
+@app.route('/backtest/run_v2', methods=['POST'])
+def run_backtest_v2():
+    data = request.get_json(silent=True) or {}
+    race_id = data.get('race_id')
+    if not isinstance(race_id, str) or re.fullmatch(r'\d{12}', race_id) is None:
+        return jsonify({'error': 'race_id must be a 12-digit race ID'}), 400
+
+    try:
+        from backtest_v2 import backtest_race_v2
+        predictions = backtest_race_v2(
+            race_id,
+            target_race=data.get('target_race'),
+        )
+    except ValueError as error:
+        app.logger.warning('v2 backtest could not run for %s: %s', race_id, error)
+        return jsonify({'error': str(error)}), 422
+    except Exception as error:
+        app.logger.exception('v2 backtest failed for %s', race_id)
+        return jsonify({'error': f'バックテスト中にエラーが発生しました: {error}'}), 500
+
+    if not predictions:
+        return jsonify({'error': '検証結果に出走馬がありません。'}), 500
+
+    return jsonify({
+        'race_id': race_id,
+        'race_date': predictions[0]['race_date'],
+        'division': predictions[0]['division'],
+        'pool': predictions[0]['pool'],
+        'training_samples': predictions[0]['training_samples'],
+        'training_through_date': predictions[0]['training_through_date'],
+        'prediction_mode': 'backtest_v2',
+        'predictions': [
+            {
+                'horse_id': row['horse_id'],
+                'probability': row['probability'],
+                'probability_top3': row.get('probability_top3'),
+                'probability_win': row.get('probability_win'),
+                'excluded': row.get('excluded', False),
+                'error': row.get('error'),
+                'actual_finish': row.get('actual_finish'),
+                'features': row.get('features'),
+            }
+            for row in predictions
+        ],
+    })
+
+
 @app.route('/batch_horse_data', methods=['POST'])
 def batch_horse_data():
     """
