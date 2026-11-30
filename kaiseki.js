@@ -1403,7 +1403,7 @@
     $.ajax({
       url: isHistoricalRace
         ? "http://127.0.0.1:5000/backtest/run"
-        : "http://127.0.0.1:5000/predict",
+        : "http://127.0.0.1:5000/predict_v2",
       method: "POST",
       contentType: "application/json",
       data: JSON.stringify(
@@ -1499,10 +1499,15 @@
       if (prediction !== undefined) {
         const hasError = Boolean(prediction.error);
         const isExcluded = Boolean(prediction.excluded);
-        const probability = prediction.probability;
+        const probability = prediction.probability_top3 ?? prediction.probability;
+        const winProbability = prediction.probability_win;
         const displayValue = isExcluded || hasError
           ? "予測エラー"
           : `${(probability * 100).toFixed(1)}%`;
+        const titleText =
+          typeof winProbability === "number"
+            ? `3着内:${(probability * 100).toFixed(1)}% / 勝利:${(winProbability * 100).toFixed(1)}%`
+            : "";
 
         // 該当する馬の行を探す
         $(".HorseName")
@@ -1514,7 +1519,7 @@
               // featuresを取得
               // 指数セルを追加
               row.append(
-                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : ""}>${displayValue}</td>`,
+                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}</td>`,
               );
             }
           });

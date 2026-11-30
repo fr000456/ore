@@ -1812,6 +1812,107 @@ def predict():
         pass
         return jsonify({'error': str(e)}), 500
 
+@app.route('/predict_v2', methods=['POST'])
+def predict_v2():
+    """
+    v2予測: 4区分(maiden/condition/open/gi) x 2目的変数(top3/win) のLightGBM。
+    事後調整は適用せずモデルの生確率を返す。
+    """
+    try:
+        data = request.get_json()
+        horse_ids = data.get('horse_ids', [])
+        race_date = data.get('race_date', None)
+        race_distance = data.get('race_distance', None)
+        race_surface = data.get('race_surface', None)
+        race_course = data.get('race_course', None)
+        race_class = data.get('race_class')
+        horse_gates = data.get('horse_gates')
+        field_size = data.get('field_size', len(horse_ids) if isinstance(horse_ids, list) else 0)
+
+        if not isinstance(horse_ids, list) or not horse_ids:
+            return jsonify({'error': 'horse_ids is required'}), 400
+        if horse_gates is None:
+            horse_gates = [None] * len(horse_ids)
+        if not isinstance(horse_gates, list) or len(horse_gates) != len(horse_ids):
+            return jsonify({'error': 'horse_gates must match the number of horse_ids'}), 400
+        parsed_race_date = parse_date(race_date) if isinstance(race_date, str) else None
+        if parsed_race_date is None:
+            return jsonify({'error': 'race_date must be a valid YYYY/MM/DD date'}), 400
+
+        from predict_v2 import division_of, load_division_models, predict_probability
+
+        division = division_of(race_class)
+        if division is None:
+            return jsonify({'error': f'race_class is invalid: {race_class!r}'}), 400
+        models = load_division_models(division)
+        if models['top3'] is None or models['win'] is None:
+            return jsonify({
+                'error': f'v2 models not trained for division {division}',
+            }), 404
+
+        from feature_engineering import calculate_horse_features, get_horse_race_history
+
+        predictions = []
+        for horse_index, horse_id in enumerate(horse_ids):
+            try:
+                race_history = get_horse_race_history(str(horse_id))
+                features = calculate_horse_features(
+                    str(horse_id),
+                    race_history,
+                    parsed_race_date,
+                    race_distance,
+                    race_surface,
+                    race_course,
+                    race_class,
+                    target_gate=horse_gates[horse_index],
+                    target_field_size=field_size,
+                )
+                if not features:
+                    predictions.append({
+                        'horse_id': str(horse_id),
+                        'probability': 0.0,
+                        'probability_top3': 0.0,
+                        'probability_win': 0.0,
+                        'error': 'No features calculated',
+                    })
+                    continue
+                p_top3 = predict_probability(models['top3'], features)
+                p_win = predict_probability(models['win'], features)
+                predictions.append({
+                    'horse_id': str(horse_id),
+                    'probability': p_top3,
+                    'probability_top3': p_top3,
+                    'probability_win': p_win,
+                    'features': features,
+                })
+            except Exception as e:
+                predictions.append({
+                    'horse_id': str(horse_id),
+                    'probability': 0.0,
+                    'probability_top3': 0.0,
+                    'probability_win': 0.0,
+                    'error': str(e),
+                })
+
+        predictions.sort(
+            key=lambda item: item.get('probability') or 0,
+            reverse=True,
+        )
+
+        return jsonify({
+            'predictions': predictions,
+            'race_date': parsed_race_date.strftime('%Y/%m/%d'),
+            'division': division,
+            'model_loaded': True,
+            'prediction_mode': 'live_v2',
+        }), 200
+
+    except Exception as e:
+        import traceback
+        app.logger.exception('predict_v2 error: %s', e)
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/predict_single', methods=['POST'])
 def predict_single():
     """
