@@ -96,6 +96,46 @@ def normalized_gate_position(gate, field_size):
     return (gate - 1) / (gate_count - 1)
 
 
+LAYOFF_RESET_DAYS = 60
+
+
+def counted_history(race_history):
+    """Return race_history without post-layoff starts.
+
+    A race that is >= LAYOFF_RESET_DAYS after the immediately preceding
+    race is treated as a layoff return and excluded from "Nth start"
+    counting. The gap is measured against the previous race in the full
+    history, so consecutive layoff returns are each excluded.
+    """
+    counted = []
+    previous_date = None
+    for race in reversed(race_history):
+        race_date = parse_date(race.get('race_date'))
+        if (
+            previous_date is not None
+            and race_date is not None
+            and days_between(race_date, previous_date) >= LAYOFF_RESET_DAYS
+        ):
+            previous_date = race_date
+            continue
+        counted.append(race)
+        if race_date is not None:
+            previous_date = race_date
+    counted.reverse()
+    return counted
+
+
+def target_is_after_layoff(race_history, target_race_date):
+    """True when the target race is itself a post-layoff start."""
+    if not race_history or target_race_date is None:
+        return False
+    last_date = parse_date(race_history[0].get('race_date'))
+    if last_date is None:
+        return False
+    gap = days_between(target_race_date, last_date)
+    return gap is not None and gap >= LAYOFF_RESET_DAYS
+
+
 def gate_position_group(gate, field_size):
     position = normalized_gate_position(gate, field_size)
     if position is None:

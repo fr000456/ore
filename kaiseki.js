@@ -1266,6 +1266,54 @@
     }
   }
 
+  // 好走パターン / 注意パターンの判定（featuresの値からルールベースで抽出）
+  function matchRunPatterns(features) {
+    const good = [];
+    const warn = [];
+    if (!features) return { good, warn };
+
+    const num = (v) => (typeof v === "number" ? v : null);
+
+    // --- 好走サイン ---
+    if ((num(features.recent_3_top3_rate) ?? 0) >= 0.5)
+      good.push("近走好調(3走で2回以上3着内)");
+    const lastFinish = num(features.last_finish);
+    if (lastFinish !== null && lastFinish <= 3) good.push("前走3着内");
+    if (
+      (num(features.target_course_experience_count) ?? 0) > 0 &&
+      (num(features.top3_rate_target_course) ?? 0) >= 0.5
+    )
+      good.push("コース適性あり");
+    if (
+      (num(features.target_distance_surface_experience_count) ?? 0) > 0 &&
+      (num(features.top3_rate_target_distance_surface) ?? 0) >= 0.5
+    )
+      good.push("距離・馬場適性あり");
+    if (features.is_class_down === 1) good.push("クラス下げ");
+    const last3fRank = num(features.prev_last_3f_rank);
+    if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
+    const passingFirst = num(features.prev_passing_first);
+    if (passingFirst !== null && passingFirst <= 3)
+      good.push("前走序盤から前付け");
+    const weightDelta = num(features.horse_weight_delta);
+    if (weightDelta !== null && weightDelta <= -4)
+      good.push("馬体重4kg以上減");
+
+    // --- 注意サイン ---
+    if (features.is_promotion_2nd === 1) warn.push("昇級二戦目");
+    if (features.is_dirt_2nd === 1) warn.push("ダート二戦目");
+    if (features.is_unwon_maiden_class_challenge === 1)
+      warn.push("未勝利クラス挑戦");
+    if (features.is_long_break === 1 || (num(features.days_since_last_race) ?? 0) >= 90)
+      warn.push("休み明け");
+    if (features.is_class_up === 1) warn.push("クラス上げ");
+    if (lastFinish !== null && lastFinish >= 10) warn.push("前走大敗");
+    if (features.is_win_then_poor_finish_2nd === 1)
+      warn.push("勝って凡走の2戦目");
+
+    return { good, warn };
+  }
+
   // AI予想関数
   function aiPredict(forceBacktest = false) {
     const activeButton = forceBacktest ? $("#aiBacktest") : $("#aiPredict");
@@ -1508,6 +1556,9 @@
           typeof winProbability === "number"
             ? `3着内:${(probability * 100).toFixed(1)}% / 勝利:${(winProbability * 100).toFixed(1)}%`
             : "";
+        const patterns = matchRunPatterns(prediction.features);
+        const patternMark =
+          !hasError && !isExcluded && patterns.good.length > 0 ? "★" : "";
 
         // 該当する馬の行を探す
         $(".HorseName")
@@ -1519,7 +1570,7 @@
               // featuresを取得
               // 指数セルを追加
               row.append(
-                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}</td>`,
+                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}${patternMark}</td>`,
               );
             }
           });
@@ -1542,10 +1593,15 @@
         return;
       }
 
-      let featureText = `【${horseId} の特徴量】\n確率: ${(probability * 100).toFixed(1)}%\n\n`;
+      let featureText = `【${horseId} の特徴量】\n確率: ${(probability * 100).toFixed(1)}%\n`;
       if (prediction?.error) {
         featureText = `【${horseId} の予測エラー】\n${prediction.error}`;
       } else if (features) {
+        const patterns = matchRunPatterns(features);
+        if (patterns.good.length || patterns.warn.length) {
+          featureText += `\n好走: ${patterns.good.join(" / ") || "なし"}\n注意: ${patterns.warn.join(" / ") || "なし"}\n`;
+        }
+        featureText += "\n";
         for (const [key, value] of Object.entries(features)) {
           featureText += `${key}: ${value}\n`;
         }

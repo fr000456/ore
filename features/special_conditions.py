@@ -2,7 +2,13 @@
 
 import math
 
-from .common import days_between, parse_date, parse_race_class
+from .common import (
+    counted_history,
+    days_between,
+    parse_date,
+    parse_race_class,
+    target_is_after_layoff,
+)
 
 PROMOTION_SECOND_ODDS_MULTIPLIER = 1.15
 PROMOTION_SECOND_CONTEXT_SHRINKAGE = 0.5
@@ -212,10 +218,19 @@ def apply_promotion_second_boost(
     return adjusted_odds / (1.0 + adjusted_odds)
 
 
+def _series_history(ctx):
+    """Race history with post-layoff starts removed (for Nth-start flags)."""
+    return ctx.extra.get('counted_history') or ctx.race_history
+
+
 def add_promotion_base_features(features, ctx):
     """Add prev2 finishes/distances and the is_promotion_2nd flag."""
     race_history = ctx.race_history
+    series_history = _series_history(ctx)
     target_class = parse_race_class(ctx.target_race_class)
+    target_after_layoff = target_is_after_layoff(
+        race_history, ctx.target_race_date
+    )
 
     # 昇級二戦目系
 
@@ -239,23 +254,24 @@ def add_promotion_base_features(features, ctx):
     else:
         features['prev2_to_prev_interval'] = None
 
-    previous_class = (
-        parse_race_class(race_history[0].get('race_class'))
-        if len(race_history) >= 1 else None
+    series_previous_class = (
+        parse_race_class(series_history[-1].get('race_class'))
+        if series_history else None
     )
-    previous_previous_finish = (
-        race_history[1].get('finish_position')
-        if len(race_history) >= 2 else None
+    series_previous_previous_finish = (
+        series_history[-2].get('finish_position')
+        if len(series_history) >= 2 else None
     )
     features['is_promotion_2nd'] = (
         int(
-            previous_class == target_class
-            and previous_previous_finish == 1
+            series_previous_class == target_class
+            and series_previous_previous_finish == 1
+            and not target_after_layoff
         )
         if (
             target_class is not None
-            and previous_class is not None
-            and previous_previous_finish is not None
+            and series_previous_class is not None
+            and series_previous_previous_finish is not None
         )
         else None
     )
@@ -269,7 +285,10 @@ def add_promotion_detail_features(features, ctx):
     target_race_course = ctx.target_race_course
 
     is_promotion_second = features['is_promotion_2nd'] == 1
-    promotion_second_previous_race = race_history[0] if race_history else {}
+    series_history = _series_history(ctx)
+    promotion_second_previous_race = (
+        series_history[-1] if series_history else {}
+    )
     previous_race_course = promotion_second_previous_race.get('course')
     features['promotion_2nd_prev_course_match'] = (
         int(target_race_course in previous_race_course)
@@ -315,8 +334,16 @@ def add_promotion_detail_features(features, ctx):
         if is_promotion_second
         else None
     )
+    series_prev_date = parse_date(
+        series_history[-1].get('race_date')
+    ) if len(series_history) >= 1 else None
+    series_prev2_date = parse_date(
+        series_history[-2].get('race_date')
+    ) if len(series_history) >= 2 else None
     features['promotion_2nd_prev_to_prev_interval'] = (
-        features['prev2_to_prev_interval'] if is_promotion_second else None
+        days_between(series_prev_date, series_prev2_date)
+        if is_promotion_second and series_prev_date and series_prev2_date
+        else None
     )
     promotion_second_previous_date = parse_date(
         promotion_second_previous_race.get('race_date')
@@ -373,18 +400,29 @@ def add_promotion_detail_features(features, ctx):
 def add_second_race_flags(features, ctx):
     """Add dirt-second, distance-shortening-second and poor-finish flags."""
     race_history = ctx.race_history
+    series_history = _series_history(ctx)
     target_race_surface = ctx.target_race_surface
     target_race_distance = ctx.target_race_distance
+    target_after_layoff = target_is_after_layoff(
+        race_history, ctx.target_race_date
+    )
 
     # ダート二戦目フラグ（ダート未勝利戦でダート経験あり）
+    # Post-layoff starts are excluded from the count.
     if target_race_surface == 'ダート':
-        dirt_count = sum(1 for r in race_history if r.get('surface') == 'ダート')
-        features['is_dirt_2nd'] = 1 if dirt_count == 1 else 0
+        dirt_count = sum(
+            1 for r in series_history if r.get('surface') == 'ダート'
+        )
+        features['is_dirt_2nd'] = (
+            1 if dirt_count == 1 and not target_after_layoff else 0
+        )
     else:
         features['is_dirt_2nd'] = 0
 
     # The previous same-surface run must be the shortest on that surface,
     # and today's distance must be its second start at that distance.
+    # NOTE: is_shortening_2nd intentionally uses the raw history (no
+    # layoff exclusion), unlike is_dirt_2nd / is_promotion_2nd.
     surface_distances = [
         race.get('distance')
         for race in race_history

@@ -9,9 +9,17 @@ import re
 import sqlite3
 from datetime import datetime
 
-from features import aptitude, class_context, gates, recent_form, special_conditions
+from features import (
+    aptitude,
+    class_context,
+    gates,
+    race_detail,
+    recent_form,
+    special_conditions,
+)
 from features.common import (
     FeatureContext,
+    counted_history,
     days_between,
     get_connection,
     normalize_race_date,
@@ -102,7 +110,7 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'course_gate_group_advantage',
     'horse_gate_group_top3_rate',
     'horse_gate_group_advantage',
-}
+} | set(race_detail.RACE_DETAIL_FEATURE_NAMES)
 
 
 def apply_unwon_maiden_class_challenge_penalty(probability, features):
@@ -185,6 +193,7 @@ def calculate_horse_features(
         target_field_size=target_field_size,
         target_gate_date=target_gate_date,
     )
+    ctx.extra['counted_history'] = counted_history(race_history)
 
     gates.add_gate_features(features, ctx)
     class_context.add_class_context_features(features, ctx)
@@ -200,6 +209,7 @@ def calculate_horse_features(
     special_conditions.add_second_race_flags(features, ctx)
     aptitude.add_course_change_score(features, ctx)
     recent_form.add_last3f_features(features, ctx)
+    race_detail.add_race_detail_features(features, ctx)
     special_conditions.init_promotion_ignore_features(features)
 
     if (
@@ -232,7 +242,10 @@ def calculate_horse_features(
             target_field_size=target_field_size,
             _allow_promotion_second_result_ignoring=False,
         )
-        for feature_name in PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE:
+        for feature_name in (
+            PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE
+            + race_detail.RACE_DETAIL_FEATURE_NAMES
+        ):
             features[feature_name] = earlier_features.get(feature_name)
 
         features['promotion_2nd_prev_finish'] = None
