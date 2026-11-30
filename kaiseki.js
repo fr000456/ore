@@ -1289,7 +1289,8 @@
       (num(features.top3_rate_target_distance_surface) ?? 0) >= 0.5
     )
       good.push("距離・馬場適性あり");
-    if (features.is_class_down === 1) good.push("クラス下げ");
+    if (features.is_class_down === 1 && (num(features.target_race_class) ?? 9) > 1)
+      good.push("クラス下げ");
     const last3fRank = num(features.prev_last_3f_rank);
     if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
     const passingFirst = num(features.prev_passing_first);
@@ -1297,7 +1298,10 @@
       good.push("前走序盤から前付け");
     const weightDelta = num(features.horse_weight_delta);
     if (weightDelta !== null && weightDelta <= -4)
-      good.push("馬体重4kg以上減");
+      good.push("前走馬体重4kg以上減");
+    const weightVsPrev = num(features.weight_vs_prev);
+    if (weightVsPrev !== null && weightVsPrev <= -4)
+      good.push("当日馬体重が前走比4kg以上減");
 
     // --- 注意サイン ---
     if (features.is_promotion_2nd === 1) warn.push("昇級二戦目");
@@ -1306,7 +1310,8 @@
       warn.push("未勝利クラス挑戦");
     if (features.is_long_break === 1 || (num(features.days_since_last_race) ?? 0) >= 90)
       warn.push("休み明け");
-    if (features.is_class_up === 1) warn.push("クラス上げ");
+    if (features.is_class_up === 1 && (num(features.target_race_class) ?? 0) > 1)
+      warn.push("クラス上げ");
     if (lastFinish !== null && lastFinish >= 10) warn.push("前走大敗");
     if (features.is_win_then_poor_finish_2nd === 1)
       warn.push("勝って凡走の2戦目");
@@ -1361,6 +1366,7 @@
     // 出走馬のhorse_idを取得（リンクから直接取得）
     const horseIds = [];
     const horseGates = [];
+    const horseWeights = [];
     const horseLinks = [];
 
     $(".HorseName")
@@ -1372,13 +1378,17 @@
           const match = href.match(/horse\/([A-Za-z0-9\-]+)/);
           if (match) {
             horseIds.push(match[1]);
-            const gateText = $(this)
-              .closest("tr")
+            const row = $(this).closest("tr");
+            const gateText = row
               .find('td[class*="Waku"]')
               .first()
               .text()
               .trim();
             horseGates.push(/^[1-8]$/.test(gateText) ? parseInt(gateText, 10) : null);
+            // td.Weight: "456<small>(0)</small>" → 456
+            const weightText = row.find("td.Weight").first().text().trim();
+            const weightMatch = weightText.match(/(\d+)/);
+            horseWeights.push(weightMatch ? parseInt(weightMatch[1], 10) : null);
             horseLinks.push(href);
           }
         }
@@ -1480,6 +1490,7 @@
               race_class: matchedRaceRank[1],
               race_id: raceId,
               horse_gates: horseGates,
+              horse_weights: horseWeights,
               field_size: horseIds.length,
             },
       ),

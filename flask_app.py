@@ -1874,6 +1874,7 @@ def predict_v2():
         race_course = data.get('race_course', None)
         race_class = data.get('race_class')
         horse_gates = data.get('horse_gates')
+        horse_weights = data.get('horse_weights')
         field_size = data.get('field_size', len(horse_ids) if isinstance(horse_ids, list) else 0)
 
         if not isinstance(horse_ids, list) or not horse_ids:
@@ -1882,6 +1883,20 @@ def predict_v2():
             horse_gates = [None] * len(horse_ids)
         if not isinstance(horse_gates, list) or len(horse_gates) != len(horse_ids):
             return jsonify({'error': 'horse_gates must match the number of horse_ids'}), 400
+        if horse_weights is None:
+            horse_weights = [None] * len(horse_ids)
+        if not isinstance(horse_weights, list) or len(horse_weights) != len(horse_ids):
+            return jsonify({'error': 'horse_weights must match the number of horse_ids'}), 400
+        parsed_horse_weights = []
+        for weight in horse_weights:
+            if weight is None:
+                parsed_horse_weights.append(None)
+                continue
+            try:
+                parsed_weight = int(weight)
+            except (TypeError, ValueError):
+                return jsonify({'error': 'horse_weights values must be null or integers'}), 400
+            parsed_horse_weights.append(parsed_weight if 50 <= parsed_weight <= 700 else None)
         parsed_race_date = parse_date(race_date) if isinstance(race_date, str) else None
         if parsed_race_date is None:
             return jsonify({'error': 'race_date must be a valid YYYY/MM/DD date'}), 400
@@ -1913,6 +1928,7 @@ def predict_v2():
                     race_class,
                     target_gate=horse_gates[horse_index],
                     target_field_size=field_size,
+                    target_horse_weight=parsed_horse_weights[horse_index],
                 )
                 if not features:
                     predictions.append({

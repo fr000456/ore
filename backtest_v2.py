@@ -8,6 +8,7 @@ results reflect the production v2 setup.
 
 import pickle
 import re
+import sqlite3
 
 import lightgbm as lgb
 import numpy as np
@@ -76,7 +77,24 @@ def _train_target_model(X, y, race_ids, race_dates, params):
     return final_model, best_iteration
 
 
-def _compute_target_features(target_race):
+def _get_race_weights(race_id):
+    """Return {horse_id: horse_weight} recorded for the target race."""
+    conn = sqlite3.connect('horse_analysis.db')
+    try:
+        rows = conn.execute(
+            'SELECT horse_id, horse_weight FROM horse_data_dtl WHERE race_id = ?',
+            (str(race_id),),
+        ).fetchall()
+    finally:
+        conn.close()
+    return {
+        str(horse_id): weight
+        for horse_id, weight in rows
+        if isinstance(weight, (int, float))
+    }
+
+
+def _compute_target_features(target_race, race_weights=None):
     """Compute v2 features for every horse in the target race."""
     parsed_date = parse_date(target_race['race_date'])
     if parsed_date is None:
@@ -119,6 +137,7 @@ def _compute_target_features(target_race):
             race_class,
             target_gate=horse.get('gate'),
             target_field_size=field_size,
+            target_horse_weight=(race_weights or {}).get(horse_id),
         )
         target_features.append(features)
         horse_ids.append(horse_id)
@@ -152,7 +171,7 @@ def backtest_race_v2(race_id, target_race=None):
         raise ValueError(f'Race {race_id} not found in database')
 
     target_date, race_class, target_features, horse_ids = (
-        _compute_target_features(target_race)
+        _compute_target_features(target_race, _get_race_weights(race_id))
     )
     division = division_of(race_class)
     if division is None:

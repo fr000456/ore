@@ -22,6 +22,9 @@ RACE_DETAIL_FEATURE_NAMES = (
     'horse_weight_delta',
     'recent_3_avg_horse_weight',
     'horse_weight_vs_avg',
+    'target_horse_weight',
+    'weight_vs_prev',
+    'weight_vs_recent_avg',
 ) + tuple(
     f'{prefix}_{condition}{suffix}'
     for condition in TRACK_CONDITIONS
@@ -151,6 +154,20 @@ def add_horse_weight_features(features, ctx):
         features['horse_weight_delta'] = None
         features['recent_3_avg_horse_weight'] = None
         features['horse_weight_vs_avg'] = None
+
+    target_weight = ctx.extra.get('target_horse_weight')
+    features['target_horse_weight'] = (
+        target_weight if isinstance(target_weight, (int, float)) else None
+    )
+    if features['target_horse_weight'] is not None and weights:
+        features['weight_vs_prev'] = features['target_horse_weight'] - weights[0]
+        features['weight_vs_recent_avg'] = (
+            features['target_horse_weight']
+            - (sum(weights[:3]) / len(weights[:3]))
+        )
+    else:
+        features['weight_vs_prev'] = None
+        features['weight_vs_recent_avg'] = None
 
 
 def add_track_condition_features(features, ctx):

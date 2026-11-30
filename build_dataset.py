@@ -85,7 +85,8 @@ def get_target_races(conn, years=None, min_horses=3):
 
 def get_race_entries(conn, race_id):
     cur = conn.execute(
-        '''SELECT horse_id, gate, horse_number, field_size, finish_position
+        '''SELECT horse_id, gate, horse_number, field_size, finish_position,
+                  horse_weight
            FROM horse_data_dtl WHERE race_id = ? ORDER BY horse_number''',
         (race_id,),
     )
@@ -177,6 +178,7 @@ def main():
                 race_class,
                 target_gate=entry.get('gate'),
                 target_field_size=field_size,
+                target_horse_weight=entry.get('horse_weight'),
             )
             samples.append({
                 'features': features,
