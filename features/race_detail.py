@@ -285,7 +285,7 @@ def add_course_change_features(features, ctx):
     # events: (finish, same_surface, surface_changed, dist_diff,
     #          from_course, to_course)
     events = []
-    event_details = []  # "from→to:着順" strings, newest first
+    event_details = []  # "from→to:着順" strings into target course, newest first
     for i in range(len(race_history) - 1):
         newer, older = race_history[i], race_history[i + 1]
         newer_course = _norm_course(newer.get('course'))
@@ -308,7 +308,12 @@ def add_course_change_features(features, ctx):
             finish, same_surface, not same_surface, dist_diff,
             older_course, newer_course,
         ))
-        if len(event_details) < 3 and older_course and newer_course:
+        if (
+            len(event_details) < 3
+            and older_course
+            and newer_course
+            and newer_course == target_course
+        ):
             event_details.append(f'{older_course}→{newer_course}:{finish}着')
         if len(events) >= 10:
             break
@@ -316,6 +321,12 @@ def add_course_change_features(features, ctx):
     features['course_switch_events_str'] = (
         ' / '.join(event_details) if event_details else None
     )
+    if features.get('is_course_change') == 1 and prev_course and target_course:
+        features['course_transition_current_str'] = (
+            f'{prev_course}→{target_course}'
+        )
+    else:
+        features['course_transition_current_str'] = None
 
     features['course_switch_race_count'] = len(events)
     if events:

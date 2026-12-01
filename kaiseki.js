@@ -1631,7 +1631,8 @@
         }
         if (features.course_switch_good_record === 1) {
           const prevCourse = String(features.prev_course || "").replace(/[0-9]/g, "");
-          featureText += `\n場替わり履歴: ${features.course_switch_events_str || "なし"}\n前走コース: ${prevCourse || "不明"}\n`;
+          const currentTransition = features.course_transition_current_str;
+          featureText += `\n今回の遷移: ${currentTransition || `${prevCourse || "不明"}→今回コース`}\n今回コースへの場替わり実績: ${features.course_switch_events_str || "なし"}\n前走コース: ${prevCourse || "不明"}\n`;
           if (features.course_transition_str) {
             featureText += `同じ遷移の実績: ${features.course_transition_str}\n`;
           } else if (features.is_course_change === 1) {
@@ -1642,6 +1643,7 @@
         const displayOnlyKeys = new Set([
           "course_switch_events_str",
           "course_transition_str",
+          "course_transition_current_str",
         ]);
         for (const [key, value] of Object.entries(features)) {
           if (displayOnlyKeys.has(key)) continue;
