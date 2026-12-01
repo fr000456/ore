@@ -1311,11 +1311,11 @@
     const weightVsPrev = num(features.weight_vs_prev);
     if (weightVsPrev !== null && weightVsPrev <= -4)
       good.push("当日馬体重が前走比4kg以上減");
+    if (features.is_promotion_2nd === 1) good.push("昇級二戦目");
+    if (features.is_dirt_2nd === 1) good.push("ダート二戦目");
+    if (features.is_shortening_2nd === 1) good.push("距離短縮二戦目");
 
     // --- 注意サイン ---
-    if (features.is_promotion_2nd === 1) warn.push("昇級二戦目");
-    if (features.is_dirt_2nd === 1) warn.push("ダート二戦目");
-    if (features.is_shortening_2nd === 1) warn.push("距離短縮二戦目");
     if (features.is_unwon_maiden_class_challenge === 1)
       warn.push("未勝利クラス挑戦");
     if (features.is_long_break === 1 || (num(features.days_since_last_race) ?? 0) >= 90)
