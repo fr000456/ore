@@ -42,8 +42,14 @@ RACE_DETAIL_FEATURE_NAMES = (
     'course_switch_good_record',
     'course_transition_pair_count',
     'course_transition_pair_top3_rate',
+    'course_transition_pair_cond_count',
+    'course_transition_pair_cond_top3_rate',
+    'course_transition_pair_full_count',
+    'course_transition_pair_full_top3_rate',
     'course_switch_to_target_count',
     'course_switch_to_target_top3_rate',
+    'course_switch_to_target_cond_count',
+    'course_switch_to_target_cond_top3_rate',
     'course_transition_str',
     'course_switch_recent_top3_rate',
     'prev_margin',
@@ -262,6 +268,12 @@ def _norm_course(course):
     return re.sub(r'[0-9]', '', course) or None
 
 
+def _condition_label(course, surface, distance):
+    surface_short = {'ダート': 'ダ', '芝': '芝', '障害': '障'}.get(surface, '')
+    dist = f'{int(distance)}' if isinstance(distance, (int, float)) else ''
+    return f'{course or "?"}{surface_short}{dist}'
+
+
 def add_course_change_features(features, ctx):
     """Course-switch aptitude: record in past races that changed course.
 
@@ -283,7 +295,8 @@ def add_course_change_features(features, ctx):
     # race_history is newest-first; race[i] followed by race[i+1] (older)
     # is a course switch when their courses differ.
     # events: (finish, same_surface, surface_changed, dist_diff,
-    #          from_course, to_course)
+    #          from_course, to_course, from_surface, from_dist,
+    #          to_surface, to_dist)
     events = []
     event_details = []  # "from→to:着順" strings into target course, newest first
     for i in range(len(race_history) - 1):
@@ -307,6 +320,8 @@ def add_course_change_features(features, ctx):
         events.append((
             finish, same_surface, not same_surface, dist_diff,
             older_course, newer_course,
+            older.get('surface'), older_dist,
+            newer.get('surface'), newer_dist,
         ))
         if (
             len(event_details) < 3
@@ -314,16 +329,23 @@ def add_course_change_features(features, ctx):
             and newer_course
             and newer_course == target_course
         ):
-            event_details.append(f'{older_course}→{newer_course}:{finish}着')
+            event_details.append(
+                f'{_condition_label(older_course, older.get("surface"), older_dist)}'
+                f'→{_condition_label(newer_course, newer.get("surface"), newer_dist)}'
+                f':{finish}着'
+            )
         if len(events) >= 10:
             break
 
     features['course_switch_events_str'] = (
         ' / '.join(event_details) if event_details else None
     )
+    prev_surface = race_history[0].get('surface') if race_history else None
+    prev_distance = race_history[0].get('distance') if race_history else None
     if features.get('is_course_change') == 1 and prev_course and target_course:
         features['course_transition_current_str'] = (
-            f'{prev_course}→{target_course}'
+            f'{_condition_label(prev_course, prev_surface, prev_distance)}'
+            f'→{_condition_label(target_course, ctx.target_race_surface, ctx.target_race_distance)}'
         )
     else:
         features['course_transition_current_str'] = None
@@ -378,33 +400,94 @@ def add_course_change_features(features, ctx):
         )
     )
 
-    # Directional transition record: how the horse did in past races
-    # matching the prev_course -> target_course pair, and in past
-    # switches into the target course at all.
+    # Directional transition record at three granularities:
+    #   pair        : prev_course -> target_course (venue only)
+    #   pair_cond   : + destination surface/dist(+/-200m) match
+    #   pair_full   : + origin surface/dist(+/-200m) match too
+    # to_target_*  : any switch into the target course (venue only)
+    # to_target_cond_*: switches into the target course matching the
+    #                 target surface/dist(+/-200m)
+    target_surface = ctx.target_race_surface
+    target_distance = ctx.target_race_distance
+
+    def dist_close(a, b):
+        return (
+            isinstance(a, (int, float))
+            and isinstance(b, (int, float))
+            and abs(a - b) <= 200
+        )
+
     pair_finishes = []
+    pair_cond_finishes = []
+    pair_full_finishes = []
     to_target_finishes = []
-    pair_details = []
-    for f, _, _, _, frm, to in events:
-        if to == target_course:
+    to_target_cond_finishes = []
+    detail_buckets = {0: [], 1: [], 2: []}
+    for (
+        f, _, _, _, frm, to,
+        frm_surface, frm_dist, to_surface, to_dist,
+    ) in events:
+        to_target = to == target_course
+        if to_target:
             to_target_finishes.append(f)
-        if frm == prev_course and to == target_course:
-            pair_finishes.append(f)
-            if len(pair_details) < 3:
-                pair_details.append(f'{frm}→{to}:{f}着')
+            if (
+                to_surface == target_surface
+                and dist_close(to_dist, target_distance)
+            ):
+                to_target_cond_finishes.append(f)
+        is_pair = frm == prev_course and to_target
+        if not is_pair:
+            continue
+        pair_finishes.append(f)
+        level = 0
+        if to_surface == target_surface and dist_close(to_dist, target_distance):
+            level = 1
+            pair_cond_finishes.append(f)
+            if (
+                frm_surface == prev_surface
+                and dist_close(frm_dist, prev_distance)
+            ):
+                level = 2
+                pair_full_finishes.append(f)
+        if len(detail_buckets[level]) < 3:
+            detail_buckets[level].append(
+                f'{_condition_label(frm, frm_surface, frm_dist)}'
+                f'→{_condition_label(to, to_surface, to_dist)}:{f}着'
+            )
 
     features['course_transition_pair_count'] = len(pair_finishes)
     features['course_transition_pair_top3_rate'] = (
         sum(1 for f in pair_finishes if f <= 3) / len(pair_finishes)
         if pair_finishes else None
     )
+    features['course_transition_pair_cond_count'] = len(pair_cond_finishes)
+    features['course_transition_pair_cond_top3_rate'] = (
+        sum(1 for f in pair_cond_finishes if f <= 3) / len(pair_cond_finishes)
+        if pair_cond_finishes else None
+    )
+    features['course_transition_pair_full_count'] = len(pair_full_finishes)
+    features['course_transition_pair_full_top3_rate'] = (
+        sum(1 for f in pair_full_finishes if f <= 3) / len(pair_full_finishes)
+        if pair_full_finishes else None
+    )
     features['course_switch_to_target_count'] = len(to_target_finishes)
     features['course_switch_to_target_top3_rate'] = (
         sum(1 for f in to_target_finishes if f <= 3) / len(to_target_finishes)
         if to_target_finishes else None
     )
-    features['course_transition_str'] = (
-        ' / '.join(pair_details) if pair_details else None
+    features['course_switch_to_target_cond_count'] = len(to_target_cond_finishes)
+    features['course_switch_to_target_cond_top3_rate'] = (
+        sum(1 for f in to_target_cond_finishes if f <= 3)
+        / len(to_target_cond_finishes)
+        if to_target_cond_finishes else None
     )
+    # Show the finest granularity that has matches.
+    for level in (2, 1, 0):
+        if detail_buckets[level]:
+            features['course_transition_str'] = ' / '.join(detail_buckets[level])
+            break
+    else:
+        features['course_transition_str'] = None
 
 
 def _race_margin(race):
