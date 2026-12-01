@@ -39,6 +39,7 @@ RACE_DETAIL_FEATURE_NAMES = (
     'course_switch_same_surface_top3_rate',
     'course_switch_surface_change_top3_rate',
     'course_switch_same_surface_dist_close_top3_rate',
+    'course_switch_good_record',
     'course_switch_recent_top3_rate',
     'prev_margin',
     'recent_3_avg_margin',
@@ -348,6 +349,14 @@ def add_course_change_features(features, ctx):
         features['course_switch_surface_change_top3_rate'] = None
         features['course_switch_same_surface_dist_close_top3_rate'] = None
         features['course_switch_recent_top3_rate'] = None
+
+    features['course_switch_good_record'] = (
+        int(
+            features['course_switch_top3_rate'] is not None
+            and features['course_switch_top3_rate'] >= 0.5
+            and features['course_switch_race_count'] >= 2
+        )
+    )
 
 
 def _race_margin(race):

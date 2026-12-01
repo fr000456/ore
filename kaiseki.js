@@ -1300,6 +1300,13 @@
       good.push("距離・馬場適性あり");
     if (features.is_class_down === 1 && (num(features.target_race_class) ?? 9) > 1)
       good.push("クラス下げ");
+    if (features.course_switch_good_record === 1) {
+      good.push(
+        features.is_course_change === 1
+          ? "今回場替わり×過去場替わり好調"
+          : "場替わり適性あり",
+      );
+    }
     const last3fRank = num(features.prev_last_3f_rank);
     if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
     const passingFirst = num(features.prev_passing_first);
