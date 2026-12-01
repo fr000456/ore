@@ -7,6 +7,7 @@ from .common import parse_date
 
 POSITION_BUCKETS = [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 3000]
 TRACK_CONDITIONS = ('良', '稍', '重', '不')
+HIGH_PACE_DIFF_THRESHOLD = -2.0
 
 RACE_DETAIL_FEATURE_NAMES = (
     'prev_passing_first',
@@ -17,8 +18,13 @@ RACE_DETAIL_FEATURE_NAMES = (
     'prev_pace_first',
     'prev_pace_second',
     'prev_pace_total',
+    'prev_pace_diff',
     'recent_3_avg_pace_first',
     'recent_3_avg_pace_second',
+    'recent_3_avg_pace_diff',
+    'high_pace_race_count',
+    'high_pace_top3_rate',
+    'high_pace_avg_finish',
     'prev_horse_weight',
     'horse_weight_delta',
     'recent_3_avg_horse_weight',
@@ -116,10 +122,12 @@ def add_pace_features(features, ctx):
         features['prev_pace_first'] = prev_pace[0]
         features['prev_pace_second'] = prev_pace[1]
         features['prev_pace_total'] = prev_pace[0] + prev_pace[1]
+        features['prev_pace_diff'] = prev_pace[0] - prev_pace[1]
     else:
         features['prev_pace_first'] = None
         features['prev_pace_second'] = None
         features['prev_pace_total'] = None
+        features['prev_pace_diff'] = None
 
     pace_pairs = []
     for race in race_history[:3]:
@@ -133,9 +141,36 @@ def add_pace_features(features, ctx):
         features['recent_3_avg_pace_second'] = (
             sum(p[1] for p in pace_pairs) / len(pace_pairs)
         )
+        features['recent_3_avg_pace_diff'] = (
+            sum(p[0] - p[1] for p in pace_pairs) / len(pace_pairs)
+        )
     else:
         features['recent_3_avg_pace_first'] = None
         features['recent_3_avg_pace_second'] = None
+        features['recent_3_avg_pace_diff'] = None
+
+    # High-pace aptitude: record in past races where the first 3f was
+    # much faster than the last 3f (pace diff <= threshold).
+    high_pace_finishes = []
+    for race in race_history[:10]:
+        pair = _pace_values(race.get('pace'))
+        if pair is None or pair[0] - pair[1] > HIGH_PACE_DIFF_THRESHOLD:
+            continue
+        finish = race.get('finish_position')
+        if finish is not None:
+            high_pace_finishes.append(finish)
+    features['high_pace_race_count'] = len(high_pace_finishes)
+    if high_pace_finishes:
+        features['high_pace_top3_rate'] = (
+            sum(1 for f in high_pace_finishes if f <= 3)
+            / len(high_pace_finishes)
+        )
+        features['high_pace_avg_finish'] = (
+            sum(high_pace_finishes) / len(high_pace_finishes)
+        )
+    else:
+        features['high_pace_top3_rate'] = None
+        features['high_pace_avg_finish'] = None
 
 
 def add_horse_weight_features(features, ctx):
