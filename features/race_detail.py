@@ -61,6 +61,11 @@ RACE_DETAIL_FEATURE_NAMES = (
     'shortening_2nd_long_distance',
     'second_start_decent_course_record',
     'promotion_2nd_decent_course_record',
+    'shortening_2nd_front_runner',
+    'shortening_2nd_dirt',
+    'shortening_2nd_course_aptitude',
+    'dirt_2nd_decent_course',
+    'dirt_2nd_front_runner',
 ) + tuple(
     f'{prefix}_{condition}{suffix}'
     for condition in TRACK_CONDITIONS
@@ -573,6 +578,33 @@ def add_flag_combo_features(features, ctx):
     features['promotion_2nd_decent_course_record'] = int(
         features.get('is_promotion_2nd') == 1 and decent_course
     )
+
+    # Validated second-start combinations (temporal holdout, both
+    # periods reproduced): front-running prev race, dirt, course
+    # aptitude and decent-condition records each add lift on top of
+    # the bare second-start flags.
+    prev_passing_first = features.get('prev_passing_first')
+    front_runner = (
+        isinstance(prev_passing_first, (int, float))
+        and prev_passing_first <= 3
+    )
+    course_aptitude = (
+        (features.get('target_course_experience_count') or 0) > 0
+        and (features.get('top3_rate_target_course') or 0) >= 0.5
+    )
+    shortening = features.get('is_shortening_2nd') == 1
+    dirt_2nd = features.get('is_dirt_2nd') == 1
+    features['shortening_2nd_front_runner'] = int(
+        shortening and front_runner
+    )
+    features['shortening_2nd_dirt'] = int(
+        shortening and ctx.target_race_surface == 'ダート'
+    )
+    features['shortening_2nd_course_aptitude'] = int(
+        shortening and course_aptitude
+    )
+    features['dirt_2nd_decent_course'] = int(dirt_2nd and decent_course)
+    features['dirt_2nd_front_runner'] = int(dirt_2nd and front_runner)
 
 
 def add_race_detail_features(features, ctx):
