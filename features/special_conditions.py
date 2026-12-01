@@ -245,7 +245,7 @@ def add_promotion_base_features(features, ctx):
         features['prev2_to_prev_interval'] = None
 
     # Campaign-position rule: the 2nd start at the target class always
-    # counts (layoff ignored); from the 3rd start on, a >=60d gap resets
+    # counts (layoff ignored); from the 3rd start on, a >=53d gap resets
     # the campaign so the next start becomes the new "2nd".
     def is_target_class(race):
         return parse_race_class(race.get('race_class')) == target_class
@@ -258,15 +258,28 @@ def add_promotion_base_features(features, ctx):
         and parse_race_class(race_history[0].get('race_class'))
         == target_class
     )
-    prev2_won = (
-        len(race_history) >= 2
-        and race_history[1].get('finish_position') == 1
-    )
+    # 昇級の基点: 対象クラスでの最初の出走（昇級戦）。その1つ前の
+    # レースが勝利であることを昇級のきっかけとして要求する。
+    # 昇級戦より前のレースはカウントに関与しない。
+    promotion_base_won = False
+    if target_class is not None:
+        class_indices = [
+            i for i, race in enumerate(race_history)
+            if parse_race_class(race.get('race_class')) == target_class
+        ]
+        if class_indices:
+            oldest_class_idx = max(class_indices)
+            pre_promotion_idx = oldest_class_idx + 1
+            if pre_promotion_idx < len(race_history):
+                promotion_base_won = (
+                    race_history[pre_promotion_idx].get('finish_position') == 1
+                )
+
     features['is_promotion_2nd'] = (
         int(
             (target_pos == 2 or prior_class_count == 1)
             and prev_is_target_class
-            and prev2_won
+            and promotion_base_won
         )
         if target_class is not None
         else None

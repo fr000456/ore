@@ -96,7 +96,7 @@ def normalized_gate_position(gate, field_size):
     return (gate - 1) / (gate_count - 1)
 
 
-LAYOFF_RESET_DAYS = 60
+LAYOFF_RESET_DAYS = 53
 
 
 def counted_history(race_history):
