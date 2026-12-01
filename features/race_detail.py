@@ -1,5 +1,6 @@
 """Race-detail features: running position, pace, horse weight, track condition."""
 
+import math
 import re
 
 from .common import parse_date
@@ -25,6 +26,16 @@ RACE_DETAIL_FEATURE_NAMES = (
     'target_horse_weight',
     'weight_vs_prev',
     'weight_vs_recent_avg',
+    'is_course_change',
+    'course_switch_race_count',
+    'course_switch_top3_rate',
+    'course_switch_avg_finish',
+    'course_switch_same_surface_top3_rate',
+    'course_switch_recent_top3_rate',
+    'prev_margin',
+    'recent_3_avg_margin',
+    'recent_3_margin_min',
+    'recent_3_close_count',
 ) + tuple(
     f'{prefix}_{condition}{suffix}'
     for condition in TRACK_CONDITIONS
@@ -199,9 +210,108 @@ def add_track_condition_features(features, ctx):
         )
 
 
+def _norm_course(course):
+    if not isinstance(course, str):
+        return None
+    return re.sub(r'[0-9]', '', course) or None
+
+
+def add_course_change_features(features, ctx):
+    """Course-switch aptitude: record in past races that changed course.
+
+    A past race counts as a "course switch" when its course differs from
+    the course of the race immediately before it (chronologically).
+    """
+    race_history = ctx.race_history
+    target_course = ctx.target_race_course
+
+    prev_course = _norm_course(
+        race_history[0].get('course')
+    ) if race_history else None
+    features['is_course_change'] = (
+        int(target_course != prev_course)
+        if target_course and prev_course
+        else None
+    )
+
+    # race_history is newest-first; race[i] followed by race[i+1] (older)
+    # is a course switch when their courses differ.
+    events = []  # (finish, same_surface)
+    for i in range(len(race_history) - 1):
+        newer, older = race_history[i], race_history[i + 1]
+        if _norm_course(newer.get('course')) == _norm_course(
+            older.get('course')
+        ):
+            continue
+        finish = newer.get('finish_position')
+        if finish is None:
+            continue
+        same_surface = newer.get('surface') == older.get('surface')
+        events.append((finish, same_surface))
+        if len(events) >= 10:
+            break
+
+    features['course_switch_race_count'] = len(events)
+    if events:
+        finishes = [f for f, _ in events]
+        features['course_switch_top3_rate'] = (
+            sum(1 for f in finishes if f <= 3) / len(finishes)
+        )
+        features['course_switch_avg_finish'] = (
+            sum(finishes) / len(finishes)
+        )
+        same_surface_events = [f for f, s in events if s]
+        features['course_switch_same_surface_top3_rate'] = (
+            sum(1 for f in same_surface_events if f <= 3)
+            / len(same_surface_events)
+            if same_surface_events else None
+        )
+        recent = finishes[:3]
+        features['course_switch_recent_top3_rate'] = (
+            sum(1 for f in recent if f <= 3) / len(recent)
+        )
+    else:
+        features['course_switch_top3_rate'] = None
+        features['course_switch_avg_finish'] = None
+        features['course_switch_same_surface_top3_rate'] = None
+        features['course_switch_recent_top3_rate'] = None
+
+
+def _race_margin(race):
+    try:
+        margin = float(race.get('margin'))
+    except (TypeError, ValueError):
+        return None
+    return margin if math.isfinite(margin) else None
+
+
+def add_margin_features(features, ctx):
+    """Finish-margin features: how close recent races were."""
+    race_history = ctx.race_history
+
+    prev_margin = _race_margin(race_history[0]) if race_history else None
+    features['prev_margin'] = prev_margin
+
+    margins = []
+    for race in race_history[:3]:
+        margin = _race_margin(race)
+        if margin is not None:
+            margins.append(margin)
+    features['recent_3_avg_margin'] = (
+        sum(margins) / len(margins) if margins else None
+    )
+    features['recent_3_margin_min'] = min(margins) if margins else None
+    features['recent_3_close_count'] = (
+        sum(1 for margin in margins if margin <= 1.0)
+        if margins else None
+    )
+
+
 def add_race_detail_features(features, ctx):
     """Add all race-detail feature groups."""
     add_passing_features(features, ctx)
     add_pace_features(features, ctx)
     add_horse_weight_features(features, ctx)
     add_track_condition_features(features, ctx)
+    add_course_change_features(features, ctx)
+    add_margin_features(features, ctx)

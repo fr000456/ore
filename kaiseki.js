@@ -1279,6 +1279,15 @@
       good.push("近走好調(3走で2回以上3着内)");
     const lastFinish = num(features.last_finish);
     if (lastFinish !== null && lastFinish <= 3) good.push("前走3着内");
+    const prevMargin = num(features.prev_margin);
+    if (
+      lastFinish !== null &&
+      lastFinish > 3 &&
+      lastFinish <= 8 &&
+      prevMargin !== null &&
+      prevMargin <= 1.0
+    )
+      good.push("前走が1秒差以内の接戦");
     if (
       (num(features.target_course_experience_count) ?? 0) > 0 &&
       (num(features.top3_rate_target_course) ?? 0) >= 0.5

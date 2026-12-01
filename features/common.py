@@ -136,6 +136,52 @@ def target_is_after_layoff(race_history, target_race_date):
     return gap is not None and gap >= LAYOFF_RESET_DAYS
 
 
+def campaign_positions(race_history, predicate):
+    """Campaign position (Nth start) for each race matching predicate.
+
+    race_history is newest-first. A matching race that is
+    >= LAYOFF_RESET_DAYS after the immediately preceding race (any
+    condition) resets the campaign: it becomes position 1. Returns
+    {index_in_race_history: position}.
+    """
+    positions = {}
+    pos = 0
+    for i in range(len(race_history) - 1, -1, -1):
+        race = race_history[i]
+        if not predicate(race):
+            continue
+        race_date = parse_date(race.get('race_date'))
+        prev_date = (
+            parse_date(race_history[i + 1].get('race_date'))
+            if i + 1 < len(race_history) else None
+        )
+        post_layoff = (
+            prev_date is not None
+            and race_date is not None
+            and days_between(race_date, prev_date) >= LAYOFF_RESET_DAYS
+        )
+        pos = 1 if post_layoff else pos + 1
+        positions[i] = pos
+    return positions
+
+
+def target_campaign_position(race_history, predicate, target_race_date):
+    """Return (target_pos, prior_count, newest_index) for a condition series.
+
+    target_pos is the campaign position the target race would have:
+    1 when the target itself is a post-layoff start, otherwise
+    last_position + 1. prior_count is the number of matching past races.
+    """
+    positions = campaign_positions(race_history, predicate)
+    if not positions:
+        return 1, 0, None
+    newest_index = min(positions)
+    series_pos = positions[newest_index]
+    if target_is_after_layoff(race_history, target_race_date):
+        return 1, len(positions), newest_index
+    return series_pos + 1, len(positions), newest_index
+
+
 def gate_position_group(gate, field_size):
     position = normalized_gate_position(gate, field_size)
     if position is None:

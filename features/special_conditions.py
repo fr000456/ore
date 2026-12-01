@@ -3,11 +3,10 @@
 import math
 
 from .common import (
-    counted_history,
     days_between,
     parse_date,
     parse_race_class,
-    target_is_after_layoff,
+    target_campaign_position,
 )
 
 PROMOTION_SECOND_ODDS_MULTIPLIER = 1.15
@@ -218,19 +217,10 @@ def apply_promotion_second_boost(
     return adjusted_odds / (1.0 + adjusted_odds)
 
 
-def _series_history(ctx):
-    """Race history with post-layoff starts removed (for Nth-start flags)."""
-    return ctx.extra.get('counted_history') or ctx.race_history
-
-
 def add_promotion_base_features(features, ctx):
     """Add prev2 finishes/distances and the is_promotion_2nd flag."""
     race_history = ctx.race_history
-    series_history = _series_history(ctx)
     target_class = parse_race_class(ctx.target_race_class)
-    target_after_layoff = target_is_after_layoff(
-        race_history, ctx.target_race_date
-    )
 
     # 昇級二戦目系
 
@@ -254,25 +244,31 @@ def add_promotion_base_features(features, ctx):
     else:
         features['prev2_to_prev_interval'] = None
 
-    series_previous_class = (
-        parse_race_class(series_history[-1].get('race_class'))
-        if series_history else None
+    # Campaign-position rule: the 2nd start at the target class always
+    # counts (layoff ignored); from the 3rd start on, a >=60d gap resets
+    # the campaign so the next start becomes the new "2nd".
+    def is_target_class(race):
+        return parse_race_class(race.get('race_class')) == target_class
+
+    target_pos, prior_class_count, _ = target_campaign_position(
+        race_history, is_target_class, ctx.target_race_date
     )
-    series_previous_previous_finish = (
-        series_history[-2].get('finish_position')
-        if len(series_history) >= 2 else None
+    prev_is_target_class = (
+        bool(race_history)
+        and parse_race_class(race_history[0].get('race_class'))
+        == target_class
+    )
+    prev2_won = (
+        len(race_history) >= 2
+        and race_history[1].get('finish_position') == 1
     )
     features['is_promotion_2nd'] = (
         int(
-            series_previous_class == target_class
-            and series_previous_previous_finish == 1
-            and not target_after_layoff
+            (target_pos == 2 or prior_class_count == 1)
+            and prev_is_target_class
+            and prev2_won
         )
-        if (
-            target_class is not None
-            and series_previous_class is not None
-            and series_previous_previous_finish is not None
-        )
+        if target_class is not None
         else None
     )
 
@@ -285,9 +281,9 @@ def add_promotion_detail_features(features, ctx):
     target_race_course = ctx.target_race_course
 
     is_promotion_second = features['is_promotion_2nd'] == 1
-    series_history = _series_history(ctx)
+    # When the flag is set, race_history[0] is the class-race base.
     promotion_second_previous_race = (
-        series_history[-1] if series_history else {}
+        race_history[0] if race_history else {}
     )
     previous_race_course = promotion_second_previous_race.get('course')
     features['promotion_2nd_prev_course_match'] = (
@@ -334,15 +330,9 @@ def add_promotion_detail_features(features, ctx):
         if is_promotion_second
         else None
     )
-    series_prev_date = parse_date(
-        series_history[-1].get('race_date')
-    ) if len(series_history) >= 1 else None
-    series_prev2_date = parse_date(
-        series_history[-2].get('race_date')
-    ) if len(series_history) >= 2 else None
     features['promotion_2nd_prev_to_prev_interval'] = (
-        days_between(series_prev_date, series_prev2_date)
-        if is_promotion_second and series_prev_date and series_prev2_date
+        features['prev2_to_prev_interval']
+        if is_promotion_second
         else None
     )
     promotion_second_previous_date = parse_date(
@@ -400,21 +390,20 @@ def add_promotion_detail_features(features, ctx):
 def add_second_race_flags(features, ctx):
     """Add dirt-second, distance-shortening-second and poor-finish flags."""
     race_history = ctx.race_history
-    series_history = _series_history(ctx)
     target_race_surface = ctx.target_race_surface
     target_race_distance = ctx.target_race_distance
-    target_after_layoff = target_is_after_layoff(
-        race_history, ctx.target_race_date
-    )
 
     # ダート二戦目フラグ（ダート未勝利戦でダート経験あり）
-    # Post-layoff starts are excluded from the count.
+    # Campaign-position rule: 2nd dirt start always counts (layoff
+    # ignored); from the 3rd on, a >=60d gap resets to a new base.
     if target_race_surface == 'ダート':
-        dirt_count = sum(
-            1 for r in series_history if r.get('surface') == 'ダート'
+        dirt_pos, dirt_count, _ = target_campaign_position(
+            race_history,
+            lambda race: race.get('surface') == 'ダート',
+            ctx.target_race_date,
         )
         features['is_dirt_2nd'] = (
-            1 if dirt_count == 1 and not target_after_layoff else 0
+            1 if dirt_pos == 2 or dirt_count == 1 else 0
         )
     else:
         features['is_dirt_2nd'] = 0

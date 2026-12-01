@@ -19,7 +19,6 @@ from features import (
 )
 from features.common import (
     FeatureContext,
-    counted_history,
     days_between,
     get_connection,
     normalize_race_date,
@@ -195,7 +194,6 @@ def calculate_horse_features(
         target_field_size=target_field_size,
         target_gate_date=target_gate_date,
     )
-    ctx.extra['counted_history'] = counted_history(race_history)
     ctx.extra['target_horse_weight'] = target_horse_weight
 
     gates.add_gate_features(features, ctx)
