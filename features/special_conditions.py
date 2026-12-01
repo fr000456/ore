@@ -85,7 +85,13 @@ PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE = (
 )
 
 
-def should_neutralize_promotion_second_previous_result(finish, margin):
+def should_neutralize_promotion_second_previous_result(
+    finish, margin, last_3f_rank=None
+):
+    # A strong closing kick means the race was actually good; never
+    # neutralize it just because the finish was outside the top 3.
+    if isinstance(last_3f_rank, (int, float)) and last_3f_rank <= 3:
+        return False
     qualifies_as_not_a_heavy_loss = (
         isinstance(finish, (int, float)) and finish <= 8
     ) or (
@@ -105,6 +111,7 @@ def get_promotion_second_context_values(features):
             and should_neutralize_promotion_second_previous_result(
                 features.get('promotion_2nd_prev_finish'),
                 features.get('promotion_2nd_prev_margin'),
+                features.get('promotion_2nd_prev_last_3f_rank'),
             )
         )
     )
@@ -412,25 +419,21 @@ def add_second_race_flags(features, ctx):
     target_race_surface = ctx.target_race_surface
     target_race_distance = ctx.target_race_distance
 
-    # ダート二戦目フラグ（ダート未勝利戦でダート経験あり）
-    # Campaign-position rule: 2nd dirt start always counts (layoff
-    # ignored); from the 3rd on, a >=60d gap resets to a new base.
+    # ダート二戦目フラグ: 生涯で2戦目のダート出走。
+    # 基点は生涯初のダート戦で、休み明けリセットは適用しない。
     if target_race_surface == 'ダート':
-        dirt_pos, dirt_count, _ = target_campaign_position(
-            race_history,
-            lambda race: race.get('surface') == 'ダート',
-            ctx.target_race_date,
+        dirt_start_count = sum(
+            1 for race in race_history if race.get('surface') == 'ダート'
         )
-        features['is_dirt_2nd'] = (
-            1 if dirt_pos == 2 or dirt_count == 1 else 0
-        )
+        features['is_dirt_2nd'] = 1 if dirt_start_count == 1 else 0
     else:
         features['is_dirt_2nd'] = 0
 
     # The previous same-surface run must be the shortest on that surface,
     # and today's distance must be its second start at that distance.
     # NOTE: is_shortening_2nd intentionally uses the raw history (no
-    # layoff exclusion), unlike is_dirt_2nd / is_promotion_2nd.
+    # layoff exclusion); the 53d layoff reset applies only to
+    # is_promotion_2nd.
     surface_distances = [
         race.get('distance')
         for race in race_history

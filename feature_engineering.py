@@ -219,6 +219,7 @@ def calculate_horse_features(
         and should_neutralize_promotion_second_previous_result(
             features['promotion_2nd_prev_finish'],
             features['promotion_2nd_prev_margin'],
+            features['promotion_2nd_prev_last_3f_rank'],
         )
     ):
         previous_finish = features['promotion_2nd_prev_finish']
