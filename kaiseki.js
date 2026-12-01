@@ -1351,6 +1351,17 @@
     if (lastFinish !== null && lastFinish >= 10) warn.push("前走大敗");
     if (features.is_win_then_poor_finish_2nd === 1)
       warn.push("勝って凡走の2戦目");
+    const toTargetCondCount = num(features.course_switch_to_target_cond_count);
+    const toTargetCondRate = num(
+      features.course_switch_to_target_cond_top3_rate,
+    );
+    if (
+      toTargetCondCount !== null &&
+      toTargetCondCount >= 2 &&
+      toTargetCondRate !== null &&
+      toTargetCondRate < 0.34
+    )
+      warn.push("今回条件への場替わり不調");
 
     return { good, warn };
   }
