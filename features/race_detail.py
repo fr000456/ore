@@ -59,6 +59,8 @@ RACE_DETAIL_FEATURE_NAMES = (
     'shortening_2nd_course_switch_good',
     'shortening_2nd_high_pace_good',
     'shortening_2nd_long_distance',
+    'second_start_decent_course_record',
+    'promotion_2nd_decent_course_record',
 ) + tuple(
     f'{prefix}_{condition}{suffix}'
     for condition in TRACK_CONDITIONS
@@ -547,6 +549,29 @@ def add_flag_combo_features(features, ctx):
         shortening
         and isinstance(distance, (int, float))
         and distance >= 2000
+    )
+
+    # "Decent" course record: not necessarily top-3, but no blowouts.
+    # Applies the looser standard only when a second-start pattern hit.
+    cond_count = features.get('target_condition_experience_count') or 0
+    avg_cond = features.get('avg_finish_target_condition')
+    solid_cond = features.get('solid_rate_target_condition')
+    decent_course = (
+        cond_count > 0
+        and (
+            (isinstance(avg_cond, (int, float)) and avg_cond <= 6.5)
+            or (isinstance(solid_cond, (int, float)) and solid_cond >= 0.5)
+        )
+    )
+    any_second_start = any(
+        features.get(flag) == 1
+        for flag in ('is_promotion_2nd', 'is_dirt_2nd', 'is_shortening_2nd')
+    )
+    features['second_start_decent_course_record'] = int(
+        any_second_start and decent_course
+    )
+    features['promotion_2nd_decent_course_record'] = int(
+        features.get('is_promotion_2nd') == 1 and decent_course
     )
 
 

@@ -39,6 +39,18 @@ def add_distance_features(features, ctx):
         ) / len(distance_surface_races)
         if distance_surface_races else None
     )
+    features['avg_finish_target_distance_surface'] = (
+        sum(race['finish_position'] for race in distance_surface_races)
+        / len(distance_surface_races)
+        if distance_surface_races else None
+    )
+    features['solid_rate_target_distance_surface'] = (
+        sum(
+            1 for race in distance_surface_races
+            if race['finish_position'] <= 6
+        ) / len(distance_surface_races)
+        if distance_surface_races else None
+    )
 
     # === 距離実績の詳細化（各距離での3着内率） ===
     for dist in DISTANCE_BUCKETS:
@@ -66,12 +78,26 @@ def add_course_features(features, ctx):
             valid_finish = [r for r in course_races if r.get('finish_position') is not None]
             if valid_finish:
                 features['top3_rate_target_course'] = sum(1 for r in valid_finish if r['finish_position'] <= 3) / len(valid_finish)
+                features['avg_finish_target_course'] = (
+                    sum(r['finish_position'] for r in valid_finish)
+                    / len(valid_finish)
+                )
+                features['solid_rate_target_course'] = (
+                    sum(1 for r in valid_finish if r['finish_position'] <= 6)
+                    / len(valid_finish)
+                )
             else:
                 features['top3_rate_target_course'] = 0
+                features['avg_finish_target_course'] = None
+                features['solid_rate_target_course'] = None
         else:
             features['top3_rate_target_course'] = 0
+            features['avg_finish_target_course'] = None
+            features['solid_rate_target_course'] = None
     else:
         features['top3_rate_target_course'] = 0
+        features['avg_finish_target_course'] = None
+        features['solid_rate_target_course'] = None
 
     # === 競馬場実績の詳細化（各競馬場での3着内率） ===
     for course in JRA_COURSES:
@@ -129,6 +155,18 @@ def add_surface_features(features, ctx):
         sum(
             1 for race in target_condition_races
             if race['finish_position'] <= 3
+        ) / len(target_condition_races)
+        if target_condition_races else None
+    )
+    features['avg_finish_target_condition'] = (
+        sum(race['finish_position'] for race in target_condition_races)
+        / len(target_condition_races)
+        if target_condition_races else None
+    )
+    features['solid_rate_target_condition'] = (
+        sum(
+            1 for race in target_condition_races
+            if race['finish_position'] <= 6
         ) / len(target_condition_races)
         if target_condition_races else None
     )
