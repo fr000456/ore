@@ -1307,6 +1307,25 @@
           : "場替わり適性あり",
       );
     }
+    const transitionLevels = [
+      [
+        "course_transition_pair_full_count",
+        "course_transition_pair_full_top3_rate",
+      ],
+      [
+        "course_transition_pair_cond_count",
+        "course_transition_pair_cond_top3_rate",
+      ],
+      ["course_transition_pair_count", "course_transition_pair_top3_rate"],
+    ];
+    for (const [countKey, rateKey] of transitionLevels) {
+      const count = num(features[countKey]);
+      const rate = num(features[rateKey]);
+      if (count !== null && count > 0 && rate !== null && rate >= 0.5) {
+        good.push("同じ遷移で好走経験");
+        break;
+      }
+    }
     const last3fRank = num(features.prev_last_3f_rank);
     if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
     const passingFirst = num(features.prev_passing_first);
@@ -1629,18 +1648,8 @@
         if (patterns.good.length || patterns.warn.length) {
           featureText += `\n好走: ${patterns.good.join(" / ") || "なし"}\n注意: ${patterns.warn.join(" / ") || "なし"}\n`;
         }
-        const hasCourseSwitchPattern = patterns.good.some((p) =>
-          p.includes("場替わり"),
-        );
-        if (hasCourseSwitchPattern) {
-          const prevCourse = String(features.prev_course || "").replace(/[0-9]/g, "");
-          const currentTransition = features.course_transition_current_str;
-          featureText += `\n今回の遷移: ${currentTransition || `${prevCourse || "不明"}→今回コース`}\n今回コースへの場替わり実績: ${features.course_switch_events_str || "なし"}\n前走コース: ${prevCourse || "不明"}\n`;
-          if (features.course_transition_str) {
-            featureText += `同じ遷移の実績: ${features.course_transition_str}\n`;
-          } else if (features.is_course_change === 1) {
-            featureText += "同じ遷移の実績: なし\n";
-          }
+        if (patterns.good.includes("同じ遷移で好走経験")) {
+          featureText += `\n今回の遷移: ${features.course_transition_current_str || "不明"}\n同じ遷移の実績: ${features.course_transition_str || "なし"}\n`;
         }
         featureText += "\n";
         const displayOnlyKeys = new Set([
