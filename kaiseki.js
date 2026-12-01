@@ -1629,9 +1629,18 @@
         if (patterns.good.length || patterns.warn.length) {
           featureText += `\n好走: ${patterns.good.join(" / ") || "なし"}\n注意: ${patterns.warn.join(" / ") || "なし"}\n`;
         }
-        if (features.course_switch_events_str || features.prev_course) {
+        if (
+          features.course_switch_events_str ||
+          features.course_transition_str ||
+          features.prev_course
+        ) {
           const prevCourse = String(features.prev_course || "").replace(/[0-9]/g, "");
           featureText += `\n場替わり履歴: ${features.course_switch_events_str || "なし"}\n前走コース: ${prevCourse || "不明"}\n`;
+          if (features.course_transition_str) {
+            featureText += `同じ遷移の実績: ${features.course_transition_str}\n`;
+          } else if (features.is_course_change === 1) {
+            featureText += "同じ遷移の実績: なし\n";
+          }
         }
         featureText += "\n";
         for (const [key, value] of Object.entries(features)) {

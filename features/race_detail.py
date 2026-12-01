@@ -40,6 +40,11 @@ RACE_DETAIL_FEATURE_NAMES = (
     'course_switch_surface_change_top3_rate',
     'course_switch_same_surface_dist_close_top3_rate',
     'course_switch_good_record',
+    'course_transition_pair_count',
+    'course_transition_pair_top3_rate',
+    'course_switch_to_target_count',
+    'course_switch_to_target_top3_rate',
+    'course_transition_str',
     'course_switch_recent_top3_rate',
     'prev_margin',
     'recent_3_avg_margin',
@@ -277,7 +282,8 @@ def add_course_change_features(features, ctx):
 
     # race_history is newest-first; race[i] followed by race[i+1] (older)
     # is a course switch when their courses differ.
-    # events: (finish, same_surface, surface_changed, abs_distance_diff)
+    # events: (finish, same_surface, surface_changed, dist_diff,
+    #          from_course, to_course)
     events = []
     event_details = []  # "from→to:着順" strings, newest first
     for i in range(len(race_history) - 1):
@@ -298,7 +304,10 @@ def add_course_change_features(features, ctx):
             and isinstance(older_dist, (int, float))
             else None
         )
-        events.append((finish, same_surface, not same_surface, dist_diff))
+        events.append((
+            finish, same_surface, not same_surface, dist_diff,
+            older_course, newer_course,
+        ))
         if len(event_details) < 3 and older_course and newer_course:
             event_details.append(f'{older_course}→{newer_course}:{finish}着')
         if len(events) >= 10:
@@ -323,14 +332,14 @@ def add_course_change_features(features, ctx):
             / len(same_surface_events)
             if same_surface_events else None
         )
-        surface_change_events = [f for f, _, sc, _ in events if sc]
+        surface_change_events = [f for f, _, sc, *_ in events if sc]
         features['course_switch_surface_change_top3_rate'] = (
             sum(1 for f in surface_change_events if f <= 3)
             / len(surface_change_events)
             if surface_change_events else None
         )
         dist_close_events = [
-            f for f, s, _, dd in events
+            f for f, s, _, dd, *_ in events
             if s and dd is not None and dd <= 200
         ]
         features['course_switch_same_surface_dist_close_top3_rate'] = (
@@ -356,6 +365,34 @@ def add_course_change_features(features, ctx):
             and features['course_switch_top3_rate'] >= 0.5
             and features['course_switch_race_count'] >= 2
         )
+    )
+
+    # Directional transition record: how the horse did in past races
+    # matching the prev_course -> target_course pair, and in past
+    # switches into the target course at all.
+    pair_finishes = []
+    to_target_finishes = []
+    pair_details = []
+    for f, _, _, _, frm, to in events:
+        if to == target_course:
+            to_target_finishes.append(f)
+        if frm == prev_course and to == target_course:
+            pair_finishes.append(f)
+            if len(pair_details) < 3:
+                pair_details.append(f'{frm}→{to}:{f}着')
+
+    features['course_transition_pair_count'] = len(pair_finishes)
+    features['course_transition_pair_top3_rate'] = (
+        sum(1 for f in pair_finishes if f <= 3) / len(pair_finishes)
+        if pair_finishes else None
+    )
+    features['course_switch_to_target_count'] = len(to_target_finishes)
+    features['course_switch_to_target_top3_rate'] = (
+        sum(1 for f in to_target_finishes if f <= 3) / len(to_target_finishes)
+        if to_target_finishes else None
+    )
+    features['course_transition_str'] = (
+        ' / '.join(pair_details) if pair_details else None
     )
 
 
