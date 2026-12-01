@@ -1629,7 +1629,10 @@
         if (patterns.good.length || patterns.warn.length) {
           featureText += `\n好走: ${patterns.good.join(" / ") || "なし"}\n注意: ${patterns.warn.join(" / ") || "なし"}\n`;
         }
-        if (features.course_switch_good_record === 1) {
+        const hasCourseSwitchPattern = patterns.good.some((p) =>
+          p.includes("場替わり"),
+        );
+        if (hasCourseSwitchPattern) {
           const prevCourse = String(features.prev_course || "").replace(/[0-9]/g, "");
           const currentTransition = features.course_transition_current_str;
           featureText += `\n今回の遷移: ${currentTransition || `${prevCourse || "不明"}→今回コース`}\n今回コースへの場替わり実績: ${features.course_switch_events_str || "なし"}\n前走コース: ${prevCourse || "不明"}\n`;
