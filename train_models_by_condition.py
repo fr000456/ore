@@ -38,6 +38,7 @@ def prepare_features_for_model(features_list):
         'avg_popularity',   # 人気系（削除）
         'prev_course',  # 文字列特徴量（削除）
         'prev_distance',  # 文字列特徴量（削除）
+        'course_switch_events_str',  # 文字列特徴量（削除）
         # 馬場適性（削除）
         'top3_rate_condition_良', 'top3_rate_condition_稍', 'top3_rate_condition_重', 'top3_rate_condition_不',
         # 距離適性（古い、削除）

@@ -42,6 +42,9 @@ RACE_DETAIL_FEATURE_NAMES = (
     'recent_3_avg_margin',
     'recent_3_margin_min',
     'recent_3_close_count',
+    'shortening_2nd_course_switch_good',
+    'shortening_2nd_high_pace_good',
+    'shortening_2nd_long_distance',
 ) + tuple(
     f'{prefix}_{condition}{suffix}'
     for condition in TRACK_CONDITIONS
@@ -272,19 +275,26 @@ def add_course_change_features(features, ctx):
     # race_history is newest-first; race[i] followed by race[i+1] (older)
     # is a course switch when their courses differ.
     events = []  # (finish, same_surface)
+    event_details = []  # "from→to:着順" strings, newest first
     for i in range(len(race_history) - 1):
         newer, older = race_history[i], race_history[i + 1]
-        if _norm_course(newer.get('course')) == _norm_course(
-            older.get('course')
-        ):
+        newer_course = _norm_course(newer.get('course'))
+        older_course = _norm_course(older.get('course'))
+        if newer_course == older_course:
             continue
         finish = newer.get('finish_position')
         if finish is None:
             continue
         same_surface = newer.get('surface') == older.get('surface')
         events.append((finish, same_surface))
+        if len(event_details) < 3 and older_course and newer_course:
+            event_details.append(f'{older_course}→{newer_course}:{finish}着')
         if len(events) >= 10:
             break
+
+    features['course_switch_events_str'] = (
+        ' / '.join(event_details) if event_details else None
+    )
 
     features['course_switch_race_count'] = len(events)
     if events:
@@ -342,6 +352,36 @@ def add_margin_features(features, ctx):
     )
 
 
+def add_flag_combo_features(features, ctx):
+    """Validated interactions between is_shortening_2nd and aptitude.
+
+    Temporal holdout showed the model under-estimates shortening-2nd
+    combined with course-switch or high-pace aptitude, and over-estimates
+    it at long distances.
+    """
+    shortening = features.get('is_shortening_2nd') == 1
+    course_switch_good = (
+        (features.get('course_switch_top3_rate') or 0) >= 0.5
+        and (features.get('course_switch_race_count') or 0) >= 2
+    )
+    high_pace_good = (
+        (features.get('high_pace_top3_rate') or 0) >= 0.5
+        and (features.get('high_pace_race_count') or 0) >= 2
+    )
+    distance = ctx.target_race_distance
+    features['shortening_2nd_course_switch_good'] = int(
+        shortening and course_switch_good
+    )
+    features['shortening_2nd_high_pace_good'] = int(
+        shortening and high_pace_good
+    )
+    features['shortening_2nd_long_distance'] = int(
+        shortening
+        and isinstance(distance, (int, float))
+        and distance >= 2000
+    )
+
+
 def add_race_detail_features(features, ctx):
     """Add all race-detail feature groups."""
     add_passing_features(features, ctx)
@@ -350,3 +390,4 @@ def add_race_detail_features(features, ctx):
     add_track_condition_features(features, ctx)
     add_course_change_features(features, ctx)
     add_margin_features(features, ctx)
+    add_flag_combo_features(features, ctx)
