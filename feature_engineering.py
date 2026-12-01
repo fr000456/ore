@@ -129,6 +129,7 @@ def calculate_horse_features(
     target_gate=None,
     target_field_size=None,
     target_horse_weight=None,
+    field_gates=None,
     _allow_promotion_second_result_ignoring=True,
 ):
     """
@@ -145,6 +146,7 @@ def calculate_horse_features(
         target_gate: 予測対象の枠番（1〜8）
         target_field_size: 予測対象レースの出走頭数
         target_horse_weight: 予測対象レースの馬体重（当日発表時のみ）
+        field_gates: 出走全馬の枠番リスト（レース内枠順分布用）
 
     Returns:
         特徴量の辞書
@@ -195,6 +197,7 @@ def calculate_horse_features(
         target_gate_date=target_gate_date,
     )
     ctx.extra['target_horse_weight'] = target_horse_weight
+    ctx.extra['field_gates'] = field_gates
 
     gates.add_gate_features(features, ctx)
     class_context.add_class_context_features(features, ctx)
@@ -243,6 +246,7 @@ def calculate_horse_features(
             target_gate=target_gate,
             target_field_size=target_field_size,
             target_horse_weight=target_horse_weight,
+            field_gates=field_gates,
             _allow_promotion_second_result_ignoring=False,
         )
         for feature_name in (

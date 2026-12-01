@@ -221,3 +221,42 @@ def add_gate_features(features, ctx):
             target_field_size,
         )
     )
+    add_field_gate_features(features, ctx, target_gate, target_field_size)
+
+
+def add_field_gate_features(features, ctx, target_gate, target_field_size):
+    """Race-level gate composition: how the whole field is distributed.
+
+    field_gates is the list of gate numbers for every starter, passed
+    via ctx.extra by the caller (build_dataset / predict endpoint).
+    """
+    field_gates = ctx.extra.get('field_gates')
+    if not field_gates:
+        features['field_gate_inside_count'] = None
+        features['field_gate_middle_count'] = None
+        features['field_gate_outside_count'] = None
+        features['field_gate_same_group_count'] = None
+        features['field_gate_same_gate_count'] = None
+        return
+
+    parsed_gates = [
+        g for g in (parse_gate(v) for v in field_gates) if g is not None
+    ]
+    effective_field_size = target_field_size or len(parsed_gates)
+    group_counts = [0, 0, 0]
+    for gate in parsed_gates:
+        group = gate_position_group(gate, effective_field_size)
+        if group is not None:
+            group_counts[group] += 1
+    features['field_gate_inside_count'] = group_counts[0]
+    features['field_gate_middle_count'] = group_counts[1]
+    features['field_gate_outside_count'] = group_counts[2]
+
+    target_group = gate_position_group(target_gate, effective_field_size)
+    features['field_gate_same_group_count'] = (
+        group_counts[target_group] if target_group is not None else None
+    )
+    features['field_gate_same_gate_count'] = (
+        sum(1 for gate in parsed_gates if gate == target_gate)
+        if target_gate is not None else None
+    )

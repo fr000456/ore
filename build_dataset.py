@@ -179,6 +179,7 @@ def main():
                 target_gate=entry.get('gate'),
                 target_field_size=field_size,
                 target_horse_weight=entry.get('horse_weight'),
+                field_gates=[e.get('gate') for e in entries],
             )
             samples.append({
                 'features': features,

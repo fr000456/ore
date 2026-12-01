@@ -1701,6 +1701,7 @@ def predict():
                         race_class,
                         target_gate=parsed_horse_gates[horse_index],
                         target_field_size=target_field_size,
+                        field_gates=parsed_horse_gates,
                     )
                     if use_jra_dirt_maiden_model:
                         from dirt_maiden_model import add_dirt_maiden_features
@@ -1929,6 +1930,7 @@ def predict_v2():
                     target_gate=horse_gates[horse_index],
                     target_field_size=field_size,
                     target_horse_weight=parsed_horse_weights[horse_index],
+                    field_gates=horse_gates,
                 )
                 if not features:
                     predictions.append({

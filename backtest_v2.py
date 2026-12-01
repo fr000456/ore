@@ -118,6 +118,7 @@ def _compute_target_features(target_race, race_weights=None):
         raise ValueError('horses must be a non-empty list')
     field_size = target_race.get('field_size') or len(horses)
 
+    field_gates = [horse.get('gate') for horse in horses]
     target_features = []
     horse_ids = []
     seen = set()
@@ -138,6 +139,7 @@ def _compute_target_features(target_race, race_weights=None):
             target_gate=horse.get('gate'),
             target_field_size=field_size,
             target_horse_weight=(race_weights or {}).get(horse_id),
+            field_gates=field_gates,
         )
         target_features.append(features)
         horse_ids.append(horse_id)
