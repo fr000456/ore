@@ -37,6 +37,8 @@ RACE_DETAIL_FEATURE_NAMES = (
     'course_switch_top3_rate',
     'course_switch_avg_finish',
     'course_switch_same_surface_top3_rate',
+    'course_switch_surface_change_top3_rate',
+    'course_switch_same_surface_dist_close_top3_rate',
     'course_switch_recent_top3_rate',
     'prev_margin',
     'recent_3_avg_margin',
@@ -274,7 +276,8 @@ def add_course_change_features(features, ctx):
 
     # race_history is newest-first; race[i] followed by race[i+1] (older)
     # is a course switch when their courses differ.
-    events = []  # (finish, same_surface)
+    # events: (finish, same_surface, surface_changed, abs_distance_diff)
+    events = []
     event_details = []  # "from→to:着順" strings, newest first
     for i in range(len(race_history) - 1):
         newer, older = race_history[i], race_history[i + 1]
@@ -286,7 +289,15 @@ def add_course_change_features(features, ctx):
         if finish is None:
             continue
         same_surface = newer.get('surface') == older.get('surface')
-        events.append((finish, same_surface))
+        newer_dist = newer.get('distance')
+        older_dist = older.get('distance')
+        dist_diff = (
+            abs(newer_dist - older_dist)
+            if isinstance(newer_dist, (int, float))
+            and isinstance(older_dist, (int, float))
+            else None
+        )
+        events.append((finish, same_surface, not same_surface, dist_diff))
         if len(event_details) < 3 and older_course and newer_course:
             event_details.append(f'{older_course}→{newer_course}:{finish}着')
         if len(events) >= 10:
@@ -298,18 +309,33 @@ def add_course_change_features(features, ctx):
 
     features['course_switch_race_count'] = len(events)
     if events:
-        finishes = [f for f, _ in events]
+        finishes = [f for f, *_ in events]
         features['course_switch_top3_rate'] = (
             sum(1 for f in finishes if f <= 3) / len(finishes)
         )
         features['course_switch_avg_finish'] = (
             sum(finishes) / len(finishes)
         )
-        same_surface_events = [f for f, s in events if s]
+        same_surface_events = [f for f, s, *_ in events if s]
         features['course_switch_same_surface_top3_rate'] = (
             sum(1 for f in same_surface_events if f <= 3)
             / len(same_surface_events)
             if same_surface_events else None
+        )
+        surface_change_events = [f for f, _, sc, _ in events if sc]
+        features['course_switch_surface_change_top3_rate'] = (
+            sum(1 for f in surface_change_events if f <= 3)
+            / len(surface_change_events)
+            if surface_change_events else None
+        )
+        dist_close_events = [
+            f for f, s, _, dd in events
+            if s and dd is not None and dd <= 200
+        ]
+        features['course_switch_same_surface_dist_close_top3_rate'] = (
+            sum(1 for f in dist_close_events if f <= 3)
+            / len(dist_close_events)
+            if dist_close_events else None
         )
         recent = finishes[:3]
         features['course_switch_recent_top3_rate'] = (
@@ -319,6 +345,8 @@ def add_course_change_features(features, ctx):
         features['course_switch_top3_rate'] = None
         features['course_switch_avg_finish'] = None
         features['course_switch_same_surface_top3_rate'] = None
+        features['course_switch_surface_change_top3_rate'] = None
+        features['course_switch_same_surface_dist_close_top3_rate'] = None
         features['course_switch_recent_top3_rate'] = None
 
 
