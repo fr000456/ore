@@ -464,12 +464,14 @@ def add_second_race_flags(features, ctx):
     )
 
     # Previous win followed by a poor finish; class movement is captured separately.
+    # Data check: finishes 5-8 after a win still perform at/above base
+    # rate, so "poor" starts at 9th.
     prev_finish = race_history[0].get('finish_position') if race_history else None
     prev2_finish = race_history[1].get('finish_position') if len(race_history) >= 2 else None
     features['is_win_then_poor_finish_2nd'] = int(
         prev2_finish == 1
         and isinstance(prev_finish, (int, float))
-        and prev_finish >= 5
+        and prev_finish >= 9
     )
 
 

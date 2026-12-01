@@ -1348,7 +1348,11 @@
       warn.push("休み明け");
     if (features.is_class_up === 1 && (num(features.target_race_class) ?? 0) > 1)
       warn.push("クラス上げ");
-    if (lastFinish !== null && lastFinish >= 10) warn.push("前走大敗");
+    if (
+      (lastFinish !== null && lastFinish >= 10) ||
+      (prevMargin !== null && prevMargin >= 3.0)
+    )
+      warn.push("前走大敗");
     if (features.is_win_then_poor_finish_2nd === 1)
       warn.push("勝って凡走の2戦目");
     const toTargetCondCount = num(features.course_switch_to_target_cond_count);
