@@ -422,8 +422,9 @@ def add_second_race_flags(features, ctx):
     # ダート二戦目フラグ: 生涯で2戦目のダート出走。
     # 基点は生涯初のダート戦で、休み明けリセットは適用しない。
     if target_race_surface == 'ダート':
+        counted = counted_history(race_history)
         dirt_start_count = sum(
-            1 for race in race_history if race.get('surface') == 'ダート'
+            1 for race in counted if race.get('surface') == 'ダート'
         )
         features['is_dirt_2nd'] = 1 if dirt_start_count == 1 else 0
     else:
