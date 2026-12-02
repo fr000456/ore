@@ -381,6 +381,10 @@ def apply_recent_performance_balance(
         )
         if dirt_maiden_positive_signal or dirt_maiden_distance_shortening_signal:
             return probability
+        # 二戦目系パターン＋まずまずのコース実績（大敗なし）がある場合は
+        # 近走不振をペナルティで消さない
+        if features.get('second_start_decent_course_record') == 1:
+            return probability
         return probability * penalty_factor
 
     # 条件2: 近走が悪いが得意コース、距離→消去はしない

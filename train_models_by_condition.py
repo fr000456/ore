@@ -33,6 +33,7 @@ def prepare_features_for_model(features_list):
         'promotion_2nd_prev_actual_finish',
         'promotion_2nd_prev_actual_margin',
         'promotion_2nd_prev_actual_last_3f_rank',
+        'promotion_2nd_prev_history_index',
         'is_unwon_maiden_class_challenge',
         'last_popularity',  # 人気系（削除）
         'avg_popularity',   # 人気系（削除）
