@@ -280,7 +280,7 @@ def validate_pattern_combinations():
         '条件戦': lambda s: s['division'] == 'condition',
         'オープン戦': lambda s: s['division'] == 'open',
         '場替わり': lambda f: f.get('is_course_change') == 1,
-        'クラス変動': lambda f: f.get('is_class_up') == 1 or f.get('is_class_down') == 1,
+        'クラス上げ': lambda f: f.get('is_class_up') == 1,
         '近走好調': lambda f: (num(f.get('recent_3_top3_rate')) or 0) >= 0.5,
         'コース適性': lambda f: (num(f.get('top3_rate_target_course')) or 0) >= 0.5,
         '距離馬場適性': lambda f: (num(f.get('top3_rate_target_distance_surface')) or 0) >= 0.5,

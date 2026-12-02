@@ -65,3 +65,32 @@ def add_class_context_features(features, ctx):
         ) / len(target_class_races)
         if target_class_races else None
     )
+
+    # OP以上での前走クラス×前走着順特徴量
+    # OP戦（target_class >= 4 or 9）でのみ計算
+    if target_class is not None and target_class >= 4:
+        if race_history and race_history[0].get('finish_position') is not None:
+            prev_finish = race_history[0].get('finish_position')
+            prev_class = previous_class
+            # 前走クラス×前走着順の組み合わせ特徴量
+            # 例：前走G2(8)で10着、前走条件戦(3)で1着
+            if prev_class is not None and prev_finish is not None:
+                # 着順をカテゴリ化（1-3, 4-8, 9+）
+                if prev_finish <= 3:
+                    finish_cat = 'top3'
+                elif prev_finish <= 8:
+                    finish_cat = 'mid'
+                else:
+                    finish_cat = 'poor'
+                # 前走クラスをカテゴリ化（条件戦以下 vs OP以上）
+                if prev_class <= 3:
+                    class_cat = 'cond_or_below'
+                else:
+                    class_cat = 'open_or_above'
+                features['prev_class_finish_combo'] = f'{class_cat}_{finish_cat}'
+            else:
+                features['prev_class_finish_combo'] = None
+        else:
+            features['prev_class_finish_combo'] = None
+    else:
+        features['prev_class_finish_combo'] = None
