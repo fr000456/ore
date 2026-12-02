@@ -4,6 +4,7 @@ import math
 
 from .common import (
     days_between,
+    is_layoff_return,
     parse_date,
     parse_race_class,
     second_start_flag,
@@ -257,39 +258,36 @@ def add_promotion_base_features(features, ctx):
     else:
         features['prev2_to_prev_interval'] = None
 
-    def is_target_class(race):
-        return parse_race_class(race.get('race_class')) == target_class
-
-    prev_is_target_class = (
-        bool(race_history)
-        and parse_race_class(race_history[0].get('race_class'))
-        == target_class
+    # 昇級二戦目: 直近の1着を基点とし、その後の2戦目で今回のクラスが
+    # 基点のクラスより上の場合にフラグを立てる。基点と今回のクラスを
+    # 比較するので、間のレース（L/GIIなど）のクラスは問わない。
+    win_index = next(
+        (
+            i
+            for i, race in enumerate(race_history)
+            if race.get('finish_position') == 1
+        ),
+        None,
     )
-    # 昇級の基点: 対象クラスでの最初の出走（昇級戦）。その1つ前の
-    # レースが勝利であることを昇級のきっかけとして要求する。
-    # 昇級戦より前のレースはカウントに関与しない。
-    promotion_base_won = False
-    if target_class is not None:
-        class_indices = [
-            i for i, race in enumerate(race_history)
-            if parse_race_class(race.get('race_class')) == target_class
-        ]
-        if class_indices:
-            oldest_class_idx = max(class_indices)
-            pre_promotion_idx = oldest_class_idx + 1
-            if pre_promotion_idx < len(race_history):
-                promotion_base_won = (
-                    race_history[pre_promotion_idx].get('finish_position') == 1
-                )
+    promotion_second = False
+    if win_index is not None and target_class is not None:
+        win_class = parse_race_class(
+            race_history[win_index].get('race_class')
+        )
+        class_promoted = (
+            win_class is not None and win_class < target_class
+        )
+        if class_promoted:
+            if win_index == 1:
+                # 勝利の翌走が1戦目、今回が literal 2戦目
+                promotion_second = True
+            elif win_index == 2:
+                # literal 2戦目（race_history[0]）が休み明けなら
+                # 休み明けスキップの影響で今回が実質2戦目
+                promotion_second = is_layoff_return(race_history, 0)
 
     features['is_promotion_2nd'] = (
-        int(
-            second_start_flag(race_history, is_target_class)
-            and prev_is_target_class
-            and promotion_base_won
-        )
-        if target_class is not None
-        else None
+        int(promotion_second) if target_class is not None else None
     )
 
 
