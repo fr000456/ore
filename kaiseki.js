@@ -1326,6 +1326,20 @@
         good.push("前走1秒差以内の接戦（未勝利戦）");
       }
     }
+    // 前走1着かつクラス上げ（芝1600・中距離・長距離2000-2400・長距離2400+）
+    if (features.is_class_up === 1 && lastFinish === 1) {
+      const surface = raceInfo?.surface;
+      const distance = raceInfo?.distance;
+      if (surface === "芝" && distance === 1600) {
+        good.push("前走1着かつクラス上げ（芝1600）");
+      } else if (distance !== null && distance > 1400 && distance <= 2000) {
+        good.push("前走1着かつクラス上げ（中距離）");
+      } else if (distance !== null && distance >= 2000 && distance <= 2400) {
+        good.push("前走1着かつクラス上げ（長距離2000-2400）");
+      } else if (distance !== null && distance > 2400) {
+        good.push("前走1着かつクラス上げ（長距離2400+）");
+      }
+    }
     if (
       (num(features.target_course_experience_count) ?? 0) > 0 &&
       (num(features.top3_rate_target_course) ?? 0) >= 0.5
@@ -1374,8 +1388,17 @@
     const last3fRank = num(features.prev_last_3f_rank);
     if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
     const passingFirst = num(features.prev_passing_first);
-    if (passingFirst !== null && passingFirst <= 3)
-      good.push("前走序盤から前付け");
+    if (passingFirst !== null && passingFirst <= 3 && features.is_distance_shortening === 1) {
+      // 未勝利戦・芝1600・芝2000・ダート1200・中距離のいずれかで発火
+      const isMaiden = division === "maiden";
+      const isTurf1600 = raceInfo?.surface === "芝" && raceInfo?.distance === 1600;
+      const isTurf2000 = raceInfo?.surface === "芝" && raceInfo?.distance === 2000;
+      const isDirt1200 = raceInfo?.surface === "ダート" && raceInfo?.distance === 1200;
+      const isMiddle = raceInfo?.distance !== null && raceInfo?.distance > 1400 && raceInfo?.distance <= 2000;
+      if (isMaiden || isTurf1600 || isTurf2000 || isDirt1200 || isMiddle) {
+        good.push("前走序盤から前付け×距離短縮");
+      }
+    }
     const weightVsPrev = num(features.weight_vs_prev);
     if (weightVsPrev !== null && weightVsPrev <= -4) {
       if (division === "maiden") {
