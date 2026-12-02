@@ -35,6 +35,12 @@ def prepare_features_for_model(features_list):
         'promotion_2nd_prev_actual_last_3f_rank',
         'promotion_2nd_prev_history_index',
         'is_unwon_maiden_class_challenge',
+        # レース内枠分布（頭数依存で論理性が薄いためモデル対象外）
+        'field_gate_inside_count',
+        'field_gate_middle_count',
+        'field_gate_outside_count',
+        'field_gate_same_group_count',
+        'field_gate_same_gate_count',
         'last_popularity',  # 人気系（削除）
         'avg_popularity',   # 人気系（削除）
         'prev_course',  # 文字列特徴量（削除）
