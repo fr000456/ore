@@ -6,7 +6,7 @@ from .common import (
     days_between,
     parse_date,
     parse_race_class,
-    target_campaign_position,
+    second_start_flag,
 )
 
 PROMOTION_SECOND_ODDS_MULTIPLIER = 1.15
@@ -257,15 +257,9 @@ def add_promotion_base_features(features, ctx):
     else:
         features['prev2_to_prev_interval'] = None
 
-    # Campaign-position rule: the 2nd start at the target class always
-    # counts (layoff ignored); from the 3rd start on, a >=53d gap resets
-    # the campaign so the next start becomes the new "2nd".
     def is_target_class(race):
         return parse_race_class(race.get('race_class')) == target_class
 
-    target_pos, prior_class_count, _ = target_campaign_position(
-        race_history, is_target_class, ctx.target_race_date
-    )
     prev_is_target_class = (
         bool(race_history)
         and parse_race_class(race_history[0].get('race_class'))
@@ -290,7 +284,7 @@ def add_promotion_base_features(features, ctx):
 
     features['is_promotion_2nd'] = (
         int(
-            (target_pos == 2 or prior_class_count == 1)
+            second_start_flag(race_history, is_target_class)
             and prev_is_target_class
             and promotion_base_won
         )
@@ -420,13 +414,15 @@ def add_second_race_flags(features, ctx):
     target_race_distance = ctx.target_race_distance
 
     # ダート二戦目フラグ: 生涯で2戦目のダート出走。
-    # 基点は生涯初のダート戦で、休み明けリセットは適用しない。
+    # 基点は生涯初のダート戦。2戦目は休み明けでもフラグを立て、
+    # 2戦目が休み明けなら休み明けスキップの影響で次の出走もフラグが立つ。
     if target_race_surface == 'ダート':
-        counted = counted_history(race_history)
-        dirt_start_count = sum(
-            1 for race in counted if race.get('surface') == 'ダート'
+        features['is_dirt_2nd'] = int(
+            second_start_flag(
+                race_history,
+                lambda race: race.get('surface') == 'ダート',
+            )
         )
-        features['is_dirt_2nd'] = 1 if dirt_start_count == 1 else 0
     else:
         features['is_dirt_2nd'] = 0
 
