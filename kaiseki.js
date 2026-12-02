@@ -1363,6 +1363,8 @@
       )
         good.push("今回場替わり×過去場替わり好調");
     }
+    // 会場ペアのみ（馬場・距離不問）の course_transition_pair は
+    // 芝ダートを超えた誤マッチになるため「同じ遷移」には使わない
     const transitionLevels = [
       [
         "course_transition_pair_full_count",
@@ -1372,7 +1374,6 @@
         "course_transition_pair_cond_count",
         "course_transition_pair_cond_top3_rate",
       ],
-      ["course_transition_pair_count", "course_transition_pair_top3_rate"],
     ];
     for (const [countKey, rateKey] of transitionLevels) {
       const count = num(features[countKey]);
