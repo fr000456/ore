@@ -160,8 +160,12 @@ def campaign_positions(race_history, predicate):
             and race_date is not None
             and days_between(race_date, prev_date) >= LAYOFF_RESET_DAYS
         )
+        # 休み明けをスキップするが、2走目が休み明けでスキップされている場合は
+        # その2走目に positions[i] = 2 を設定してフラグを立てる
         if post_layoff:
-            continue  # スキップ（カウントしない）
+            if pos == 1:  # 2走目が休み明けの場合
+                positions[i] = 2  # 2走目としてカウント
+            continue
         pos = pos + 1
         positions[i] = pos
     return positions
