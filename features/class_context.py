@@ -84,10 +84,12 @@ def add_class_context_features(features, ctx):
                     finish_cat = 'poor'
                 # 前走クラスをカテゴリ化（条件戦以下 vs OP以上）
                 if prev_class <= 3:
-                    class_cat = 'cond_or_below'
+                    class_cat = 0  # cond_or_below
                 else:
-                    class_cat = 'open_or_above'
-                features['prev_class_finish_combo'] = f'{class_cat}_{finish_cat}'
+                    class_cat = 1  # open_or_above
+                # 着順カテゴリを数値化
+                finish_map = {'top3': 0, 'mid': 1, 'poor': 2}
+                features['prev_class_finish_combo'] = class_cat * 3 + finish_map[finish_cat]
             else:
                 features['prev_class_finish_combo'] = None
         else:
