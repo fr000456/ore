@@ -235,29 +235,39 @@ def add_recent_form_features(features, ctx):
         features['is_tataki_2nd'] = 0
         features['is_tataki_3rd'] = 0
 
-    # === 休み明け適性（馬ごとの復帰戦成績） ===
-    # race_history[i] と1つ古い race_history[i+1] の間隔が90日以上なら
-    # race_history[i] は休み明け復帰戦。その着順を集計する。
-    layoff_return_finishes = []
-    for i in range(len(race_history) - 1):
-        race_date = parse_date(race_history[i].get('race_date'))
-        prev_date = parse_date(race_history[i + 1].get('race_date'))
+    # === 休み明け適性（馬ごとの復帰戦・二戦目・三戦目成績） ===
+    # race_history[j] と1つ古い race_history[j+1] の間隔が90日以上なら
+    # race_history[j] は休み明け復帰戦。復帰戦の次走が二戦目、その次が三戦目。
+    return_indices = []
+    for j in range(len(race_history) - 1):
+        race_date = parse_date(race_history[j].get('race_date'))
+        prev_date = parse_date(race_history[j + 1].get('race_date'))
         if race_date is None or prev_date is None:
             continue
         if days_between(race_date, prev_date) >= 90:
-            finish = race_history[i].get('finish_position')
+            return_indices.append(j)
+
+    for offset, prefix in (
+        (0, 'layoff_return'),
+        (1, 'tataki_2nd_return'),
+        (2, 'tataki_3rd_return'),
+    ):
+        finishes = []
+        for j in return_indices:
+            idx = j - offset
+            if idx < 0:
+                continue
+            finish = race_history[idx].get('finish_position')
             if finish is not None:
-                layoff_return_finishes.append(finish)
-    features['layoff_return_count'] = len(layoff_return_finishes)
-    features['layoff_return_top3_rate'] = (
-        sum(1 for f in layoff_return_finishes if f <= 3)
-        / len(layoff_return_finishes)
-        if layoff_return_finishes else None
-    )
-    features['layoff_return_avg_finish'] = (
-        sum(layoff_return_finishes) / len(layoff_return_finishes)
-        if layoff_return_finishes else None
-    )
+                finishes.append(finish)
+        features[f'{prefix}_count'] = len(finishes)
+        features[f'{prefix}_top3_rate'] = (
+            sum(1 for f in finishes if f <= 3) / len(finishes)
+            if finishes else None
+        )
+        features[f'{prefix}_avg_finish'] = (
+            sum(finishes) / len(finishes) if finishes else None
+        )
 
 
 def add_race_context_features(features, ctx):
