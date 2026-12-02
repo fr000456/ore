@@ -96,6 +96,8 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'is_shortening_2nd',
     'target_surface_recent_6_good_rate',
     'target_surface_recent_6_has_good',
+    'layoff_return_top3_rate',
+    'layoff_return_avg_finish',
     'promotion_2nd_prev_course_match',
     'promotion_2nd_prev_distance_diff',
     'promotion_2nd_prev_finish',
