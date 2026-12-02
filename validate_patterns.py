@@ -270,6 +270,7 @@ def validate_pattern_combinations():
         '昇級二戦目': lambda f: f.get('is_promotion_2nd') == 1,
         '同じ遷移で好走経験': lambda f: f.get('course_transition_pair_full_top3_rate') is not None and f.get('course_transition_pair_full_top3_rate') >= 0.5,
         '当日馬体重前走比-4kg以上': lambda f: num(f.get('weight_vs_prev')) is not None and num(f.get('weight_vs_prev')) <= -4,
+        '前走が1秒差以内の接戦': lambda f: num(f.get('last_finish')) is not None and 3 < num(f.get('last_finish')) <= 8 and num(f.get('prev_margin')) is not None and num(f.get('prev_margin')) <= 1.0,
     }
 
     # 拡張した組み合わせ条件

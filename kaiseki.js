@@ -1321,8 +1321,11 @@
       lastFinish <= 8 &&
       prevMargin !== null &&
       prevMargin <= 1.0
-    )
-      good.push("前走が1秒差以内の接戦");
+    ) {
+      if (division === "maiden") {
+        good.push("前走1秒差以内の接戦（未勝利戦）");
+      }
+    }
     if (
       (num(features.target_course_experience_count) ?? 0) > 0 &&
       (num(features.top3_rate_target_course) ?? 0) >= 0.5
@@ -1357,7 +1360,14 @@
       const count = num(features[countKey]);
       const rate = num(features[rateKey]);
       if (count !== null && count > 0 && rate !== null && rate >= 0.5) {
-        good.push("同じ遷移で好走経験");
+        // 条件戦・ダート・芝・短距離のいずれかで発火
+        const isConditionRace = division === "condition";
+        const isDirt = raceInfo?.surface === "ダート";
+        const isTurf = raceInfo?.surface === "芝";
+        const isShort = raceInfo?.distance !== null && raceInfo?.distance <= 1400;
+        if (isConditionRace || isDirt || isTurf || isShort) {
+          good.push("同じ遷移で好走経験");
+        }
         break;
       }
     }
