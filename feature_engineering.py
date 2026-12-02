@@ -235,9 +235,20 @@ def calculate_horse_features(
             previous_last_3f_rank
         )
 
+        # 昇級初戦（勝利後最初の出走）だけを履歴から除外して再計算する。
+        # 休み明けスキップで実質2戦目になったケースでは race_history[0] は
+        # literal 2戦目なので、index 0 を機械的に落とすと休み明けスキップが
+        # 成績評価にまで波及してしまう。
+        prev_idx = features.get('promotion_2nd_prev_history_index')
+        if isinstance(prev_idx, int) and 0 <= prev_idx < len(race_history):
+            reduced_history = (
+                race_history[:prev_idx] + race_history[prev_idx + 1:]
+            )
+        else:
+            reduced_history = race_history[1:]
         earlier_features = calculate_horse_features(
             horse_id,
-            race_history[1:],
+            reduced_history,
             target_race_date=target_race_date,
             target_race_distance=target_race_distance,
             target_race_surface=target_race_surface,

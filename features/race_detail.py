@@ -509,7 +509,7 @@ def add_margin_features(features, ctx):
     """Finish-margin features: how close recent races were."""
     race_history = ctx.race_history
 
-    prev_margin = _race_margin(race_history[1]) if len(race_history) >= 2 else None
+    prev_margin = _race_margin(race_history[0]) if race_history else None
     features['prev_margin'] = prev_margin
 
     margins = []

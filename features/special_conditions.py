@@ -289,6 +289,14 @@ def add_promotion_base_features(features, ctx):
     features['is_promotion_2nd'] = (
         int(promotion_second) if target_class is not None else None
     )
+    # 昇級初戦（勝利後最初の出走）の履歴index。前走結果無視の対象。
+    # 休み明けスキップで実質2戦目になった場合、race_history[0] は
+    # literal 2戦目（休み明け）なので、無視対象は別indexになる。
+    features['promotion_2nd_prev_history_index'] = (
+        win_index - 1
+        if promotion_second and win_index is not None
+        else None
+    )
 
 
 def add_promotion_detail_features(features, ctx):
@@ -299,9 +307,17 @@ def add_promotion_detail_features(features, ctx):
     target_race_course = ctx.target_race_course
 
     is_promotion_second = features['is_promotion_2nd'] == 1
-    # When the flag is set, race_history[0] is the class-race base.
+    prev_idx = features.get('promotion_2nd_prev_history_index')
+    # 昇級二戦目の基点は昇級初戦（勝利後最初の出走）。休み明けスキップで
+    # 実質2戦目の場合は race_history[0] ではなく別indexになる。
     promotion_second_previous_race = (
-        race_history[0] if race_history else {}
+        race_history[prev_idx]
+        if (
+            is_promotion_second
+            and isinstance(prev_idx, int)
+            and 0 <= prev_idx < len(race_history)
+        )
+        else (race_history[0] if race_history else {})
     )
     previous_race_course = promotion_second_previous_race.get('course')
     features['promotion_2nd_prev_course_match'] = (
@@ -348,11 +364,22 @@ def add_promotion_detail_features(features, ctx):
         if is_promotion_second
         else None
     )
-    features['promotion_2nd_prev_to_prev_interval'] = (
-        features['prev2_to_prev_interval']
-        if is_promotion_second
-        else None
-    )
+    if (
+        is_promotion_second
+        and isinstance(prev_idx, int)
+        and prev_idx + 1 < len(race_history)
+    ):
+        prev_race_date = parse_date(
+            race_history[prev_idx].get('race_date')
+        )
+        before_prev_date = parse_date(
+            race_history[prev_idx + 1].get('race_date')
+        )
+        features['promotion_2nd_prev_to_prev_interval'] = days_between(
+            prev_race_date, before_prev_date
+        )
+    else:
+        features['promotion_2nd_prev_to_prev_interval'] = None
     promotion_second_previous_date = parse_date(
         promotion_second_previous_race.get('race_date')
     )
