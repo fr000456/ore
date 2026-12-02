@@ -1392,6 +1392,9 @@
     }
     const last3fRank = num(features.prev_last_3f_rank);
     if (last3fRank !== null && last3fRank <= 3) good.push("前走上がり3F上位");
+    if (last3fRank === 1 && features.is_distance_expanding === 1) {
+      good.push("前走上がり3F最速×距離延長");
+    }
     const passingFirst = num(features.prev_passing_first);
     if (passingFirst !== null && passingFirst <= 3 && features.is_distance_shortening === 1) {
       // 未勝利戦・芝1600・芝2000・ダート1200・中距離のいずれかで発火
