@@ -1266,13 +1266,48 @@
     }
   }
 
+  // レース情報を取得
+  function getRaceInfo() {
+    const raceName = $(".RaceName").text().trim();
+    const raceData01 = $(".RaceData01").text();
+    const raceData02 = $(".RaceData02").text();
+
+    // クラス判定
+    let division = null;
+    if (raceData02.includes("未勝利")) {
+      division = "maiden";
+    } else if (raceData02.includes("オープン")) {
+      division = "open";
+    } else if (raceName.includes("G1") || raceName.includes("G2") || raceName.includes("G3")) {
+      division = "gi";
+    } else {
+      division = "condition";
+    }
+
+    // 馬場・距離
+    let surface = null;
+    let distance = null;
+    if (raceData01.includes("芝")) {
+      surface = "芝";
+    } else if (raceData01.includes("ダ")) {
+      surface = "ダート";
+    }
+    const distMatch = raceData01.match(/(\d{3,4})m/);
+    if (distMatch) {
+      distance = parseInt(distMatch[1], 10);
+    }
+
+    return { division, surface, distance };
+  }
+
   // 好走パターン / 注意パターンの判定（featuresの値からルールベースで抽出）
-  function matchRunPatterns(features) {
+  function matchRunPatterns(features, raceInfo) {
     const good = [];
     const warn = [];
     if (!features) return { good, warn };
 
     const num = (v) => (typeof v === "number" ? v : null);
+    const division = raceInfo?.division;
 
     // --- 好走サイン ---
     if ((num(features.recent_3_top3_rate) ?? 0) >= 0.5)
@@ -1331,12 +1366,12 @@
     const passingFirst = num(features.prev_passing_first);
     if (passingFirst !== null && passingFirst <= 3)
       good.push("前走序盤から前付け");
-    const weightDelta = num(features.horse_weight_delta);
-    if (weightDelta !== null && weightDelta <= -4)
-      good.push("前走馬体重4kg以上減");
     const weightVsPrev = num(features.weight_vs_prev);
-    if (weightVsPrev !== null && weightVsPrev <= -4)
-      good.push("当日馬体重が前走比4kg以上減");
+    if (weightVsPrev !== null && weightVsPrev <= -4) {
+      if (division === "maiden") {
+        good.push("当日馬体重前走比-4kg以上（未勝利戦）");
+      }
+    }
     if (features.is_promotion_2nd === 1) good.push("昇級二戦目");
     if (features.is_dirt_2nd === 1) good.push("ダート二戦目");
     if (features.is_shortening_2nd === 1) good.push("距離短縮二戦目");
@@ -1618,7 +1653,8 @@
           typeof winProbability === "number"
             ? `3着内:${(probability * 100).toFixed(1)}% / 勝利:${(winProbability * 100).toFixed(1)}%`
             : "";
-        const patterns = matchRunPatterns(prediction.features);
+        const raceInfo = getRaceInfo();
+        const patterns = matchRunPatterns(prediction.features, raceInfo);
         const patternMark =
           !hasError && !isExcluded && patterns.good.length > 0 ? "★" : "";
 
@@ -1659,7 +1695,8 @@
       if (prediction?.error) {
         featureText = `【${horseId} の予測エラー】\n${prediction.error}`;
       } else if (features) {
-        const patterns = matchRunPatterns(features);
+        const raceInfo = getRaceInfo();
+        const patterns = matchRunPatterns(features, raceInfo);
         if (patterns.good.length || patterns.warn.length) {
           featureText += `\n好走: ${patterns.good.join(" / ") || "なし"}\n注意: ${patterns.warn.join(" / ") || "なし"}\n`;
         }
