@@ -1352,12 +1352,16 @@
       good.push("距離・馬場適性あり");
     if (features.is_class_down === 1 && (num(features.target_race_class) ?? 9) > 1)
       good.push("クラス下げ");
-    if (features.course_switch_good_record === 1) {
-      good.push(
-        features.is_course_change === 1
-          ? "今回場替わり×過去場替わり好調"
-          : "場替わり適性あり",
-      );
+    if (features.is_course_change === 1) {
+      const pairCondCount = num(features.course_transition_pair_cond_count);
+      const pairCondRate = num(features.course_transition_pair_cond_top3_rate);
+      if (
+        pairCondCount !== null &&
+        pairCondCount > 0 &&
+        pairCondRate !== null &&
+        pairCondRate >= 0.5
+      )
+        good.push("今回場替わり×過去場替わり好調");
     }
     const transitionLevels = [
       [
@@ -1423,17 +1427,17 @@
       warn.push("前走大敗");
     if (features.is_win_then_poor_finish_2nd === 1)
       warn.push("勝って凡走の2戦目");
-    const toTargetCondCount = num(features.course_switch_to_target_cond_count);
-    const toTargetCondRate = num(
-      features.course_switch_to_target_cond_top3_rate,
-    );
-    if (
-      toTargetCondCount !== null &&
-      toTargetCondCount >= 2 &&
-      toTargetCondRate !== null &&
-      toTargetCondRate < 0.34
-    )
-      warn.push("今回条件への場替わり不調");
+    if (features.is_course_change === 1) {
+      const pairCondCount = num(features.course_transition_pair_cond_count);
+      const pairCondRate = num(features.course_transition_pair_cond_top3_rate);
+      if (
+        pairCondCount !== null &&
+        pairCondCount >= 2 &&
+        pairCondRate !== null &&
+        pairCondRate < 0.34
+      )
+        warn.push("今回条件への場替わり不調");
+    }
 
     return { good, warn };
   }
