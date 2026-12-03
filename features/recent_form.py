@@ -85,16 +85,22 @@ def add_recent_form_features(features, ctx):
             race for race in recent_surface_races
             if isinstance(race.get('finish_position'), (int, float))
         ]
-        finish_key = f'recent_{window_size}_avg_finish_target_surface'
-        margin_key = f'recent_{window_size}_avg_margin_target_surface'
-        class_delta_key = f'recent_{window_size}_avg_class_delta_target_surface'
-        score_key = f'recent_{window_size}_class_margin_finish'
-        features[finish_key] = (
-            sum(race['finish_position'] for race in valid_finish_races)
-            / len(valid_finish_races)
-            if valid_finish_races else None
+        finishes = [race['finish_position'] for race in valid_finish_races]
+
+        # 安定性: 平均化で潰れる「大敗の有無」を別途保持する
+        features[f'recent_{window_size}_worst_finish_target_surface'] = (
+            max(finishes) if finishes else None
+        )
+        features[f'recent_{window_size}_big_loss_count_target_surface'] = (
+            sum(1 for f in finishes if f >= 9) if finishes else None
         )
 
+        if window_size != 3:
+            continue
+
+        # 後処理(apply_recent_performance_balance)専用の複合スコア。
+        # avg/margin/class_delta の個別特徴量はモデル未使用のため保持しない。
+        avg_finish = sum(finishes) / len(finishes) if finishes else None
         valid_margins = []
         valid_class_deltas = []
         for race in valid_finish_races:
@@ -117,23 +123,12 @@ def add_recent_form_features(features, ctx):
             sum(valid_class_deltas) / len(valid_class_deltas)
             if valid_class_deltas else None
         )
-        features[margin_key] = average_margin
-        features[class_delta_key] = average_class_delta
-        features[score_key] = (
-            features[finish_key]
+        features['recent_3_class_margin_finish'] = (
+            avg_finish
             + RECENT_PERFORMANCE_MARGIN_WEIGHT * (average_margin or 0.0)
             + RECENT_PERFORMANCE_CLASS_WEIGHT * (average_class_delta or 0.0)
-            if features[finish_key] is not None
+            if avg_finish is not None
             else None
-        )
-
-        # 安定性: 平均化で潰れる「大敗の有無」を別途保持する
-        finishes = [race['finish_position'] for race in valid_finish_races]
-        features[f'recent_{window_size}_worst_finish_target_surface'] = (
-            max(finishes) if finishes else None
-        )
-        features[f'recent_{window_size}_big_loss_count_target_surface'] = (
-            sum(1 for f in finishes if f >= 9) if finishes else None
         )
 
     # === 芝・ダート別の着順統計 ===
