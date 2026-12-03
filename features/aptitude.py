@@ -52,6 +52,27 @@ def add_distance_features(features, ctx):
         if distance_surface_races else None
     )
 
+    # 「この距離で勝てるか」: top3率だけでは連対止まりと勝ち鞍を区別できない
+    features['win_count_target_distance_surface'] = sum(
+        1 for race in distance_surface_races
+        if race['finish_position'] == 1
+    )
+    features['win_rate_target_distance_surface'] = (
+        features['win_count_target_distance_surface'] / len(distance_surface_races)
+        if distance_surface_races else None
+    )
+    features['best_finish_target_distance_surface'] = (
+        min(race['finish_position'] for race in distance_surface_races)
+        if distance_surface_races else None
+    )
+    features['win_count_target_distance'] = sum(
+        1 for race in dist_races if race['finish_position'] == 1
+    )
+    features['win_rate_target_distance'] = (
+        features['win_count_target_distance'] / len(dist_races)
+        if dist_races else None
+    )
+
     # === 距離実績の詳細化（各距離での3着内率） ===
     for dist in DISTANCE_BUCKETS:
         dist_races_detail = [

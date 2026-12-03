@@ -95,6 +95,18 @@ def add_recent_form_features(features, ctx):
             sum(1 for f in finishes if f >= 9) if finishes else None
         )
 
+        # 着順のばらつき（ムラ）: 平均・最悪値だけでは捉えきれない分散
+        if window_size >= 3 and len(finishes) >= 2:
+            mean_finish = sum(finishes) / len(finishes)
+            features[f'recent_{window_size}_finish_std_target_surface'] = (
+                math.sqrt(
+                    sum((f - mean_finish) ** 2 for f in finishes)
+                    / len(finishes)
+                )
+            )
+        else:
+            features[f'recent_{window_size}_finish_std_target_surface'] = None
+
         if window_size != 3:
             continue
 
@@ -192,9 +204,54 @@ def add_recent_form_features(features, ctx):
     if valid_finish:
         features['overall_top3_rate'] = sum(1 for r in valid_finish if r['finish_position'] <= 3) / len(valid_finish)
         features['overall_avg_finish'] = sum(r['finish_position'] for r in valid_finish) / len(valid_finish)
+        # 通算の安定性: 直近だけでなくキャリア全体の大敗・最悪着順
+        features['overall_worst_finish'] = max(
+            r['finish_position'] for r in valid_finish
+        )
+        features['overall_big_loss_rate'] = (
+            sum(1 for r in valid_finish if r['finish_position'] >= 9)
+            / len(valid_finish)
+        )
     else:
         features['overall_top3_rate'] = 0
         features['overall_avg_finish'] = None
+        features['overall_worst_finish'] = None
+        features['overall_big_loss_rate'] = None
+
+    # === 調子（フォームの方向性）===
+    # 直近最大6走の着順系列から、上向き/下向きのトレンドを捉える。
+    # 馬場は問わない（調子は馬場をまたいで持続するため）。
+    form_finishes = [
+        race['finish_position']
+        for race in race_history
+        if race.get('finish_position') is not None
+    ][:6]
+    if len(form_finishes) >= 3:
+        # form_finishes は新しい順。古い順に並べ替えて回帰。
+        seq = list(reversed(form_finishes))
+        n = len(seq)
+        mean_x = (n - 1) / 2
+        mean_y = sum(seq) / n
+        var_x = sum((x - mean_x) ** 2 for x in range(n))
+        cov_xy = sum(
+            (x - mean_x) * (y - mean_y)
+            for x, y in enumerate(seq)
+        )
+        # 負のスロープ = 着順が小さくなっていく = 調子上向き
+        features['recent_form_slope'] = (
+            cov_xy / var_x if var_x else None
+        )
+        # 直近から遡って「1つ前の走より着順が良い」が連続する数
+        improving_steps = 0
+        for i in range(len(form_finishes) - 1):
+            if form_finishes[i] < form_finishes[i + 1]:
+                improving_steps += 1
+            else:
+                break
+        features['recent_improving_steps'] = improving_steps
+    else:
+        features['recent_form_slope'] = None
+        features['recent_improving_steps'] = None
 
     # === 休み明け・間隔系特徴量 ===
 
@@ -272,6 +329,46 @@ def add_recent_form_features(features, ctx):
         features[f'{prefix}_avg_finish'] = (
             sum(finishes) / len(finishes) if finishes else None
         )
+
+    # === 休み明け後の上昇トレンド ===
+    # 復帰戦→二戦目→三戦目の着順系列で「叩いて上がってきたか」を見る。
+    # 例: 休み明け12着→二戦目4着→三戦目2着 はプラス材料。
+    sequence_slopes = []
+    improved_sequences = 0
+    assessed_sequences = 0
+    for j in return_indices:
+        # idx j=復帰戦, j-1=二戦目, j-2=三戦目。時系列順に集める。
+        seq_finishes = []
+        for idx in (j, j - 1, j - 2):
+            if idx < 0 or idx >= len(race_history):
+                continue
+            finish = race_history[idx].get('finish_position')
+            if finish is not None:
+                seq_finishes.append(finish)
+        if len(seq_finishes) < 2:
+            continue
+        assessed_sequences += 1
+        if seq_finishes[-1] < seq_finishes[0]:
+            improved_sequences += 1
+        n = len(seq_finishes)
+        mean_x = (n - 1) / 2
+        mean_y = sum(seq_finishes) / n
+        var_x = sum((x - mean_x) ** 2 for x in range(n))
+        cov_xy = sum(
+            (x - mean_x) * (y - mean_y)
+            for x, y in enumerate(seq_finishes)
+        )
+        sequence_slopes.append(cov_xy / var_x if var_x else 0.0)
+
+    features['layoff_sequence_count'] = assessed_sequences
+    features['layoff_improvement_rate'] = (
+        improved_sequences / assessed_sequences
+        if assessed_sequences else None
+    )
+    features['layoff_trend_slope'] = (
+        sum(sequence_slopes) / len(sequence_slopes)
+        if sequence_slopes else None
+    )
 
 
 def add_race_context_features(features, ctx):
