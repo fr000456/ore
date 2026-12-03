@@ -127,6 +127,15 @@ def add_recent_form_features(features, ctx):
             else None
         )
 
+        # 安定性: 平均化で潰れる「大敗の有無」を別途保持する
+        finishes = [race['finish_position'] for race in valid_finish_races]
+        features[f'recent_{window_size}_worst_finish_target_surface'] = (
+            max(finishes) if finishes else None
+        )
+        features[f'recent_{window_size}_big_loss_count_target_surface'] = (
+            sum(1 for f in finishes if f >= 9) if finishes else None
+        )
+
     # === 芝・ダート別の着順統計 ===
 
     # 全体の着順（芝）
