@@ -120,6 +120,26 @@ def add_course_features(features, ctx):
         features['avg_finish_target_course'] = None
         features['solid_rate_target_course'] = None
 
+    # 「この競馬場で勝てるか」: 距離と同じく勝ち鞍の有無を区別する
+    course_valid = []
+    if target_race_course:
+        course_valid = [
+            r for r in race_history
+            if target_race_course in (r.get('course') or '')
+            and r.get('finish_position') is not None
+        ]
+    features['win_count_target_course'] = sum(
+        1 for r in course_valid if r['finish_position'] == 1
+    )
+    features['win_rate_target_course'] = (
+        features['win_count_target_course'] / len(course_valid)
+        if course_valid else None
+    )
+    features['best_finish_target_course'] = (
+        min(r['finish_position'] for r in course_valid)
+        if course_valid else None
+    )
+
     # === 競馬場実績の詳細化（各競馬場での3着内率） ===
     for course in JRA_COURSES:
         course_races_detail = [

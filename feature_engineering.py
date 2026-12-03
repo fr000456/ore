@@ -114,6 +114,8 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'win_rate_target_distance_surface',
     'best_finish_target_distance_surface',
     'win_rate_target_distance',
+    'win_rate_target_course',
+    'best_finish_target_course',
     'overall_worst_finish',
     'overall_big_loss_rate',
     'recent_form_slope',
