@@ -57,6 +57,13 @@ from features.special_conditions import (
 
 DB_PATH = 'horse_analysis.db'
 UNWON_MAIDEN_CLASS_CHALLENGE_PROBABILITY_FACTOR = 0.35
+# 「コース(または距離馬場)でtop3常連だが勝ち鞍0」の過大評価補正。
+# condition test期間で course_winless_top3_rate>=0.4 が +4.3pt、
+# 距離馬場も同時該当で +6.4pt の過大評価。win目的変数は較正済みのため
+# top3確率にのみ適用する。
+COURSE_WINLESS_TOP3_RATE_THRESHOLD = 0.4
+COURSE_WINLESS_TOP3_PROBABILITY_FACTOR = 0.85
+BOTH_WINLESS_TOP3_PROBABILITY_FACTOR = 0.79
 
 SURFACE_FILTERED_FINISH_FEATURES = {
     'last_finish',
@@ -194,6 +201,29 @@ def apply_unwon_maiden_class_challenge_penalty(probability, features):
     if features.get('is_unwon_maiden_class_challenge') != 1:
         return probability
     return probability * UNWON_MAIDEN_CLASS_CHALLENGE_PROBABILITY_FACTOR
+
+
+def apply_course_winless_top3_penalty(probability, features):
+    """「top3常連だがコース/距離馬場未勝利」の過大評価を補正する。
+
+    course_winless_top3_rate / dist_surface_winless_top3_rate は
+    経験3+かつ当該条件での勝利0の馬にのみ値が入る。
+    """
+    course_rate = features.get('course_winless_top3_rate')
+    dist_rate = features.get('dist_surface_winless_top3_rate')
+    course_hit = (
+        isinstance(course_rate, (int, float))
+        and course_rate >= COURSE_WINLESS_TOP3_RATE_THRESHOLD
+    )
+    dist_hit = (
+        isinstance(dist_rate, (int, float))
+        and dist_rate >= COURSE_WINLESS_TOP3_RATE_THRESHOLD
+    )
+    if course_hit and dist_hit:
+        return probability * BOTH_WINLESS_TOP3_PROBABILITY_FACTOR
+    if course_hit:
+        return probability * COURSE_WINLESS_TOP3_PROBABILITY_FACTOR
+    return probability
 
 
 def calculate_horse_features(
