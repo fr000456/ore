@@ -196,6 +196,24 @@ def add_field_compare_features(features_list):
     front_pct = front_count / n
     closer_pct = closer_count / n
 
+    # 主脚質(style_dominant_group: 0=front,1=middle,2=closer)ベースの
+    # フィールド脚質分布。直近8走の通過順から判定するため、
+    # 前走のみを見る front_flags より安定した「逃げ馬の多さ」指標になる。
+    dominant_groups = [_get(f, 'style_dominant_group') for f in features_list]
+    dom_front_flags = [1 if g == 0 else 0 for g in dominant_groups]
+    dom_middle_flags = [1 if g == 1 else 0 for g in dominant_groups]
+    dom_closer_flags = [1 if g == 2 else 0 for g in dominant_groups]
+    dom_front_count = sum(dom_front_flags)
+    dom_middle_count = sum(dom_middle_flags)
+    dom_closer_count = sum(dom_closer_flags)
+    dom_front_pct = dom_front_count / n
+    dom_middle_pct = dom_middle_count / n
+    dom_closer_pct = dom_closer_count / n
+    style_front_rates = [_get(f, 'style_front_rate') for f in features_list]
+    style_closer_rates = [_get(f, 'style_closer_rate') for f in features_list]
+    mean_style_front_rate, _ = _mean_std(style_front_rates)
+    mean_style_closer_rate, _ = _mean_std(style_closer_rates)
+
     for i, features in enumerate(features_list):
         # フィールド強度の文脈
         features['field_overall_top3_rate_mean'] = mean_top3
@@ -229,4 +247,27 @@ def add_field_compare_features(features_list):
         # 先行型が密集したときの自身の不利(逃げ争いリスク)
         features['front_x_crowd_pressure'] = (
             front_pct if is_front else 0.0
+        )
+
+        # 主脚質ベースのフィールド脚質分布と相互作用
+        features['field_style_front_pct'] = dom_front_pct
+        features['field_style_middle_pct'] = dom_middle_pct
+        features['field_style_closer_pct'] = dom_closer_pct
+        features['field_style_front_rate_mean'] = mean_style_front_rate
+        features['field_style_closer_rate_mean'] = mean_style_closer_rate
+        group = dominant_groups[i]
+        is_dom_front = group == 0
+        is_dom_closer = group == 2
+        features['is_lone_style_front'] = (
+            int(is_dom_front and dom_front_count == 1)
+        )
+        features['is_lone_style_closer'] = (
+            int(is_dom_closer and dom_closer_count == 1)
+        )
+        # 逃げ馬が多い展開での差し/追込の有利度、逃げ同士の潰し合いリスク
+        features['closer_x_style_front_pressure'] = (
+            dom_front_pct if is_dom_closer else 0.0
+        )
+        features['front_x_style_crowd_pressure'] = (
+            dom_front_pct if is_dom_front else 0.0
         )

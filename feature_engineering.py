@@ -16,6 +16,7 @@ from features import (
     race_detail,
     recent_form,
     special_conditions,
+    style,
 )
 from features.common import (
     FeatureContext,
@@ -126,6 +127,17 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'course_winless_top3_rate',
     'dist_surface_winless_top3_rate',
     'avg_last_3f_target_surface',
+    'style_front_rate',
+    'style_closer_rate',
+    'style_dominant_group',
+    'front_top3_rate_target_surface',
+    'closer_top3_rate_target_surface',
+    'condition_style_front_advantage',
+    'condition_style_middle_advantage',
+    'condition_style_closer_advantage',
+    'dominant_style_condition_advantage',
+    'field_style_front_rate_mean',
+    'field_style_closer_rate_mean',
     'overall_worst_finish',
     'overall_big_loss_rate',
     'recent_form_slope',
@@ -315,6 +327,7 @@ def calculate_horse_features(
     ctx.extra['field_gates'] = field_gates
 
     gates.add_gate_features(features, ctx)
+    style.add_style_features(features, ctx)
     class_context.add_class_context_features(features, ctx)
     recent_form.add_recent_form_features(features, ctx)
     aptitude.add_distance_features(features, ctx)
