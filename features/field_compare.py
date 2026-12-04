@@ -51,6 +51,23 @@ def _get_surface_or_overall(features, surface_key, overall_key):
     return value
 
 
+def _course_top3_effective(features):
+    """コースtop3率の実効値。
+
+    コース経験3+で勝利0の馬は「top3には来るが勝てない」ため、
+    生のtop3率で順位付けすると過大評価される(test期間で+3~5pt)。
+    その場合は割引いた値を返す。
+    """
+    rate = _get(features, 'top3_rate_target_course')
+    if rate is None:
+        return None
+    exp = _get(features, 'target_course_experience_count') or 0
+    wins = _get(features, 'win_count_target_course') or 0
+    if exp >= 3 and wins == 0:
+        return rate * 0.6
+    return rate
+
+
 def add_field_compare_features(features_list):
     """Inject field-level comparison features into each feature dict.
 
@@ -81,9 +98,21 @@ def add_field_compare_features(features_list):
         'field_overall_win_count': (
             [_get(f, 'overall_win_count') for f in features_list], True,
         ),
-        # 当該コースでの成績(経験なし=0として最下位扱い)
+        # 当該コースでの成績(経験なし=0として最下位扱い)。
+        # 未勝利のtop3常連は実効値を割引いて順位付けする。
         'field_course_top3_rate': (
-            [_get(f, 'top3_rate_target_course') for f in features_list], True,
+            [_course_top3_effective(f) for f in features_list], True,
+        ),
+        'field_course_winless_top3_rate': (
+            [_get(f, 'course_winless_top3_rate') for f in features_list],
+            False,
+        ),
+        'field_dist_surface_winless_top3_rate': (
+            [
+                _get(f, 'dist_surface_winless_top3_rate')
+                for f in features_list
+            ],
+            False,
         ),
         'field_course_win_count': (
             [_get(f, 'win_count_target_course') for f in features_list], True,
