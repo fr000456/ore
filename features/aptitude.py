@@ -219,8 +219,14 @@ def add_surface_features(features, ctx):
     win_dist = features.get('win_count_target_distance_surface')
     exp_course = features.get('target_course_experience_count') or 0
     exp_dist = features.get('target_distance_surface_experience_count') or 0
-    big_loss = features.get('overall_big_loss_rate')
-    worst = features.get('overall_worst_finish')
+    # 馬場別の安定性を優先(対象馬場での大敗のみを見る)。
+    # 経験がない場合は通算値にフォールバック。
+    big_loss = features.get('overall_big_loss_rate_target_surface')
+    if big_loss is None:
+        big_loss = features.get('overall_big_loss_rate')
+    worst = features.get('overall_worst_finish_target_surface')
+    if worst is None:
+        worst = features.get('overall_worst_finish')
     recent3_top3 = features.get('recent_3_top3_rate')
 
     unwon_any = (

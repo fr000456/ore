@@ -173,6 +173,28 @@ def add_recent_form_features(features, ctx):
         features['overall_avg_finish_dirt'] = None
         features['overall_top3_rate_dirt'] = 0
 
+    # 対象馬場での通算安定性: 芝の大敗がダート戦の評価を下げないように
+    # 馬場別のworst/big_lossを保持する(2023103931型の誤判定対策)
+    target_surface_valid = [
+        race for race in race_history
+        if target_race_surface
+        and race.get('surface') == target_race_surface
+        and race.get('finish_position') is not None
+    ]
+    if target_surface_valid:
+        features['overall_worst_finish_target_surface'] = max(
+            race['finish_position'] for race in target_surface_valid
+        )
+        features['overall_big_loss_rate_target_surface'] = (
+            sum(
+                1 for race in target_surface_valid
+                if race['finish_position'] >= 9
+            ) / len(target_surface_valid)
+        )
+    else:
+        features['overall_worst_finish_target_surface'] = None
+        features['overall_big_loss_rate_target_surface'] = None
+
     for surface, suffix in (('芝', 'turf'), ('ダート', 'dirt')):
         for window_size, window_races in recent_windows.items():
             avg_key = f'recent_{window_size}_avg_finish_{suffix}'
@@ -223,7 +245,11 @@ def add_recent_form_features(features, ctx):
     # condition test期間: 直近3走好調かつ big_loss>0.2 の馬は top3率24.6%
     # (対照の安定馬は40.7%)。
     recent3_top3 = features.get('recent_3_top3_rate')
-    big_loss = features.get('overall_big_loss_rate')
+    # 馬場別の大敗率を優先(芝の大敗がダート評価を下げないように)。
+    # 対象馬場の経験がない場合は通算値にフォールバック。
+    big_loss = features.get('overall_big_loss_rate_target_surface')
+    if big_loss is None:
+        big_loss = features.get('overall_big_loss_rate')
     features['form_x_instability'] = (
         recent3_top3 * big_loss
         if isinstance(recent3_top3, (int, float))
