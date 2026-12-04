@@ -104,6 +104,10 @@ PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE = (
     'win_count_target_course',
     'win_rate_target_course',
     'best_finish_target_course',
+    'unwon_despite_target_distance_surface_experience',
+    'unwon_despite_target_course_experience',
+    'recent_hot_big_loss_prone',
+    'form_x_instability',
     'is_unwon_maiden_class_challenge',
 )
 
