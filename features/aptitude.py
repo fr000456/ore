@@ -82,6 +82,13 @@ def add_distance_features(features, ctx):
         features['win_count_target_distance'] / len(dist_races)
         if dist_races else None
     )
+    # 距離馬場でtop3には来るが勝てない馬(コース版と同じ理屈)
+    features['dist_surface_winless_top3_rate'] = (
+        features['top3_rate_target_distance_surface']
+        if len(distance_surface_races) >= 3
+        and features['win_count_target_distance_surface'] == 0
+        else None
+    )
 
     # === 距離実績の詳細化（各距離での3着内率） ===
     for dist in DISTANCE_BUCKETS:
@@ -148,6 +155,13 @@ def add_course_features(features, ctx):
     features['best_finish_target_course'] = (
         min(r['finish_position'] for r in course_valid)
         if course_valid else None
+    )
+    # コースでtop3には来るが勝てない馬: top3率をそのまま信用すると過大評価。
+    # test期間で経験3+ & top3率>=0.4 & コース勝利0 は +3~5pt 過大評価。
+    features['course_winless_top3_rate'] = (
+        features['top3_rate_target_course']
+        if len(course_valid) >= 3 and features['win_count_target_course'] == 0
+        else None
     )
     # === 競馬場実績の詳細化（各競馬場での3着内率） ===
     for course in JRA_COURSES:
