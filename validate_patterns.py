@@ -17,7 +17,7 @@ def num(v):
     return None
 
 
-def match_run_patterns(features):
+def match_run_patterns(features, surface=None):
     """Replicate kaiseki.js matchRunPatterns() logic.
 
     Returns dict with 'good' and 'warn' lists of pattern names.
@@ -96,6 +96,16 @@ def match_run_patterns(features):
     if features.get('is_shortening_2nd') == 1:
         good.append('距離短縮二戦目')
 
+    # 芝馬の初ダート / ダート馬の初芝
+    target_surface_exp = num(features.get('target_surface_experience_count'))
+    if target_surface_exp is not None and target_surface_exp == 0:
+        # surface情報はrace_infoから取得する必要があるが、ここでは簡易的にsurfaceフィールドを確認
+        surface = features.get('surface') or features.get('target_surface')
+        if surface == 'ダート':
+            good.append('芝馬の初ダート')
+        elif surface == '芝':
+            good.append('ダート馬の初芝')
+
     # --- 注意サイン ---
     if features.get('is_unwon_maiden_class_challenge') == 1:
         warn.append('未勝利クラス挑戦')
@@ -137,7 +147,7 @@ def main():
 
     def process(samples, period):
         for s in samples:
-            patterns = match_run_patterns(s['features'])
+            patterns = match_run_patterns(s['features'], s.get('surface'))
             for p in patterns['good'] + patterns['warn']:
                 pattern_stats[p][period]['n'] += 1
                 if s['target_top3']:

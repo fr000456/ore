@@ -52,7 +52,7 @@ from features.special_conditions import (
     PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE,
     apply_promotion_second_boost,
     get_promotion_second_context_values,
-    should_neutralize_promotion_second_previous_result,
+    should_neutralize_promotion_second_result,
 )
 
 DB_PATH = 'horse_analysis.db'
@@ -135,6 +135,7 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'target_course_is_小倉',
     'target_surface_is_turf',
     'target_surface_is_dirt',
+    'promotion_2nd_positive_signal_count',
     'promotion_2nd_prev_course_match',
     'promotion_2nd_prev_distance_diff',
     'promotion_2nd_prev_finish',
@@ -259,11 +260,7 @@ def calculate_horse_features(
     if (
         _allow_promotion_second_result_ignoring
         and features['is_promotion_2nd'] == 1
-        and should_neutralize_promotion_second_previous_result(
-            features['promotion_2nd_prev_finish'],
-            features['promotion_2nd_prev_margin'],
-            features['promotion_2nd_prev_last_3f_rank'],
-        )
+        and should_neutralize_promotion_second_result(features)
     ):
         previous_finish = features['promotion_2nd_prev_finish']
         previous_margin = features['promotion_2nd_prev_margin']

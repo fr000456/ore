@@ -86,6 +86,24 @@ PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE = (
     'tataki_3rd_return_count',
     'tataki_3rd_return_top3_rate',
     'tataki_3rd_return_avg_finish',
+    'overall_worst_finish',
+    'overall_big_loss_rate',
+    'recent_1_finish_std_target_surface',
+    'recent_3_finish_std_target_surface',
+    'recent_5_finish_std_target_surface',
+    'recent_form_slope',
+    'recent_improving_steps',
+    'layoff_sequence_count',
+    'layoff_improvement_rate',
+    'layoff_trend_slope',
+    'win_count_target_distance_surface',
+    'win_rate_target_distance_surface',
+    'best_finish_target_distance_surface',
+    'win_count_target_distance',
+    'win_rate_target_distance',
+    'win_count_target_course',
+    'win_rate_target_course',
+    'best_finish_target_course',
     'is_unwon_maiden_class_challenge',
 )
 
@@ -108,16 +126,45 @@ def should_neutralize_promotion_second_previous_result(
     return qualifies_as_not_a_heavy_loss and has_no_top_three_finish
 
 
+def should_neutralize_promotion_second_result(features):
+    """昇級二戦目の前走結果を中和すべきかを特徴量dictから判定する。
+
+    基本ルールに加え、昇級初戦が大敗(9着以上)でも
+    「通算成績が良い馬(overall_top3_rate>=0.4)」かつ
+    「ポジティブシグナル1つ以上」の場合は中和する。
+    dataset検証: この条件の9着~群はtop3率24.7-25.2%
+    (対照の実績薄い馬は14.4-21.1%)。
+    """
+    finish = features.get('promotion_2nd_prev_finish')
+    margin = features.get('promotion_2nd_prev_margin')
+    last_3f_rank = features.get('promotion_2nd_prev_last_3f_rank')
+    if should_neutralize_promotion_second_previous_result(
+        finish, margin, last_3f_rank
+    ):
+        return True
+    if features.get('is_promotion_2nd') != 1:
+        return False
+    # 上がり3F上位の大敗は「実力はあった」ので中和しない
+    if isinstance(last_3f_rank, (int, float)) and last_3f_rank <= 3:
+        return False
+    if not (isinstance(finish, (int, float)) and finish >= 9):
+        return False
+    overall_top3 = features.get('overall_top3_rate')
+    signal_count = features.get('promotion_2nd_positive_signal_count')
+    return (
+        isinstance(overall_top3, (int, float))
+        and overall_top3 >= 0.4
+        and isinstance(signal_count, (int, float))
+        and signal_count >= 1
+    )
+
+
 def get_promotion_second_context_values(features):
     previous_result_ignored = (
         features.get('promotion_2nd_prev_result_ignored') == 1
         or (
             features.get('is_promotion_2nd') == 1
-            and should_neutralize_promotion_second_previous_result(
-                features.get('promotion_2nd_prev_finish'),
-                features.get('promotion_2nd_prev_margin'),
-                features.get('promotion_2nd_prev_last_3f_rank'),
-            )
+            and should_neutralize_promotion_second_result(features)
         )
     )
     previous_finish = (
@@ -434,6 +481,24 @@ def add_promotion_detail_features(features, ctx):
         )
         else None
     )
+
+    # 昇級二戦目の「材料の組み合わせ」: コース適性・距離馬場適性・
+    # 昇級初戦の上がり3F上位の3シグナルのカウント。
+    # test期間で 0個→21.0% / 3個→48.5% と明確な勾配あり。
+    if is_promotion_second:
+        features['promotion_2nd_positive_signal_count'] = (
+            int(features.get('promotion_2nd_good_target_course_record') == 1)
+            + int(features.get('promotion_2nd_good_target_distance_record') == 1)
+            + int(
+                isinstance(
+                    features.get('promotion_2nd_prev_last_3f_rank'),
+                    (int, float),
+                )
+                and features['promotion_2nd_prev_last_3f_rank'] <= 3
+            )
+        )
+    else:
+        features['promotion_2nd_positive_signal_count'] = None
 
 
 def add_second_race_flags(features, ctx):
