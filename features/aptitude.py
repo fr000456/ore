@@ -250,6 +250,35 @@ def add_prev_condition_flags(features, ctx):
             features[f'prev_course_is_{course}'] = None
 
 
+def add_target_condition_flags(features, ctx):
+    """Target race condition identity: course/surface/distance.
+
+    The model otherwise only sees horse-vs-condition aggregates and cannot
+    learn condition-specific patterns (e.g. course-level base rates).
+    """
+    target_course = ctx.target_race_course
+    target_surface = ctx.target_race_surface
+    target_distance = ctx.target_race_distance
+
+    features['target_distance'] = (
+        target_distance
+        if isinstance(target_distance, (int, float)) else None
+    )
+
+    for course in JRA_COURSES:
+        if not target_course:
+            features[f'target_course_is_{course}'] = None
+        else:
+            features[f'target_course_is_{course}'] = int(course in target_course)
+
+    features['target_surface_is_turf'] = (
+        1 if target_surface == '芝' else 0 if target_surface else None
+    )
+    features['target_surface_is_dirt'] = (
+        1 if target_surface == 'ダート' else 0 if target_surface else None
+    )
+
+
 def add_distance_change_features(features, ctx):
     """Add distance shortening/expansion and target-distance experience."""
     race_history = ctx.race_history

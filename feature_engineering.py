@@ -122,6 +122,19 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'recent_improving_steps',
     'layoff_improvement_rate',
     'layoff_trend_slope',
+    'target_distance',
+    'target_course_is_東京',
+    'target_course_is_中京',
+    'target_course_is_新潟',
+    'target_course_is_中山',
+    'target_course_is_福島',
+    'target_course_is_函館',
+    'target_course_is_札幌',
+    'target_course_is_阪神',
+    'target_course_is_京都',
+    'target_course_is_小倉',
+    'target_surface_is_turf',
+    'target_surface_is_dirt',
     'promotion_2nd_prev_course_match',
     'promotion_2nd_prev_distance_diff',
     'promotion_2nd_prev_finish',
@@ -233,6 +246,7 @@ def calculate_horse_features(
     aptitude.add_surface_features(features, ctx)
     recent_form.add_race_context_features(features, ctx)
     aptitude.add_prev_condition_flags(features, ctx)
+    aptitude.add_target_condition_flags(features, ctx)
     special_conditions.add_promotion_base_features(features, ctx)
     special_conditions.add_promotion_detail_features(features, ctx)
     aptitude.add_distance_change_features(features, ctx)
