@@ -271,3 +271,15 @@ def add_field_compare_features(features_list):
         features['front_x_style_crowd_pressure'] = (
             dom_front_pct if is_dom_front else 0.0
         )
+
+        # 脚質条件適性 × 逃げ過多の交互作用。
+        # 「条件は逃げ有利」でも逃げ馬が多いレースでは逃げ同士が潰し合う
+        # (test期間: 逃げ馬の実top3率はフィールド逃げ率<20%で60%、
+        #  60%+で24.6%と単調減少)。
+        dom_adv = _get(features, 'dominant_style_condition_advantage')
+        features['style_adv_x_front_crowd'] = (
+            dom_adv * dom_front_pct if dom_adv is not None else None
+        )
+        features['style_adv_x_front_lone'] = (
+            dom_adv * (1.0 - dom_front_pct) if dom_adv is not None else None
+        )

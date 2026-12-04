@@ -138,6 +138,8 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'dominant_style_condition_advantage',
     'field_style_front_rate_mean',
     'field_style_closer_rate_mean',
+    'style_adv_x_front_crowd',
+    'style_adv_x_front_lone',
     'overall_worst_finish',
     'overall_big_loss_rate',
     'recent_form_slope',
