@@ -1449,6 +1449,67 @@
     return { good, warn };
   }
 
+  // 脚質・枠・フィールド展開の人間向け注釈（指数ポップアップ用）
+  function describeStyleContext(features) {
+    const lines = [];
+    if (!features) return lines;
+    const num = (v) => (typeof v === "number" ? v : null);
+    const pct = (v) => (v === null ? "?" : `${Math.round(v * 100)}%`);
+
+    // 馬の主脚質（対象馬場の直近走から判定）
+    const dom = num(features.style_dominant_group);
+    const styleName =
+      dom === 0 ? "逃げ" : dom === 1 ? "中団" : dom === 2 ? "差し" : null;
+    const sample = num(features.style_sample_count);
+    if (styleName) {
+      lines.push(`脚質: ${styleName}${sample ? `(対象馬場${sample}走)` : ""}`);
+    }
+    const fr = num(features.style_front_rate);
+    const cr = num(features.style_closer_rate);
+    if (fr !== null || cr !== null) {
+      lines.push(`脚質内訳: 逃げ${pct(fr)} / 差し${pct(cr)}`);
+    }
+
+    // 条件(競馬場×馬場×距離)の脚質傾向バイアス
+    const advEntries = [
+      ["逃げ", num(features.condition_style_front_advantage)],
+      ["中団", num(features.condition_style_middle_advantage)],
+      ["差し", num(features.condition_style_closer_advantage)],
+    ].filter(([, v]) => v !== null);
+    if (advEntries.length) {
+      const fmt = ([k, v]) => `${k}${v >= 0 ? "+" : ""}${v.toFixed(2)}`;
+      const sorted = [...advEntries].sort((a, b) => b[1] - a[1]);
+      lines.push(`条件の脚質傾向: ${sorted.map(fmt).join(" / ")}`);
+    }
+    const domAdv = num(features.dominant_style_condition_advantage);
+    if (domAdv !== null) {
+      lines.push(
+        `この脚質の条件適性: ${domAdv >= 0 ? "+" : ""}${domAdv.toFixed(3)}`,
+      );
+    }
+
+    // フィールドの脚質分布
+    const ff = num(features.field_style_front_pct);
+    const fm = num(features.field_style_middle_pct);
+    const fc = num(features.field_style_closer_pct);
+    if (ff !== null || fc !== null) {
+      lines.push(
+        `フィールド脚質: 逃げ${pct(ff)} / 中団${pct(fm)} / 差し${pct(fc)}`,
+      );
+    }
+    if (features.is_lone_style_front === 1) lines.push("唯一の逃げ馬");
+    if (features.is_lone_style_closer === 1) lines.push("唯一の差し馬");
+
+    // 枠の条件適性(競馬場×馬場×距離×枠位置)
+    const gateAdv = num(features.course_gate_group_advantage);
+    if (gateAdv !== null && Math.abs(gateAdv) >= 0.02) {
+      lines.push(
+        `枠の条件適性: ${gateAdv >= 0 ? "+" : ""}${gateAdv.toFixed(3)}`,
+      );
+    }
+    return lines;
+  }
+
   // AI予想関数
   function aiPredict(forceBacktest = false) {
     const activeButton = forceBacktest ? $("#aiBacktest") : $("#aiPredict");
@@ -1746,6 +1807,10 @@
         }
         if (patterns.good.includes("同じ遷移で好走経験")) {
           featureText += `\n今回の遷移: ${features.course_transition_current_str || "不明"}\n同じ遷移の実績: ${features.course_transition_str || "なし"}\n`;
+        }
+        const styleLines = describeStyleContext(features);
+        if (styleLines.length) {
+          featureText += `\n${styleLines.join("\n")}\n`;
         }
         featureText += "\n";
         const displayOnlyKeys = new Set([
