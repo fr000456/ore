@@ -43,6 +43,14 @@ def _get(features, key):
     return value if isinstance(value, (int, float)) else None
 
 
+def _get_surface_or_overall(features, surface_key, overall_key):
+    """馬場別の値を優先し、なければ通算値にフォールバック。"""
+    value = _get(features, surface_key)
+    if value is None:
+        value = _get(features, overall_key)
+    return value
+
+
 def add_field_compare_features(features_list):
     """Inject field-level comparison features into each feature dict.
 
@@ -58,6 +66,8 @@ def add_field_compare_features(features_list):
     mean_top3, std_top3 = _mean_std(top3_vals)
 
     # --- 馬ごとのフィールド内順位・パーセンタイル ---
+    # タイム系は馬場状態(良/稍重/重/不良)で基準が変わるため横比較に使わない。
+    # 当該コース成績・距離馬場の勝ち鞍・安定性で相対評価する。
     metrics = {
         'field_overall_top3_rate': (
             top3_vals, True,
@@ -71,12 +81,49 @@ def add_field_compare_features(features_list):
         'field_overall_win_count': (
             [_get(f, 'overall_win_count') for f in features_list], True,
         ),
-        'field_best_time': (
+        # 当該コースでの成績(経験なし=0として最下位扱い)
+        'field_course_top3_rate': (
+            [_get(f, 'top3_rate_target_course') for f in features_list], True,
+        ),
+        'field_course_win_count': (
+            [_get(f, 'win_count_target_course') for f in features_list], True,
+        ),
+        'field_course_avg_finish': (
+            [_get(f, 'avg_finish_target_course') for f in features_list], False,
+        ),
+        # 対象距離×馬場での勝ち鞍
+        'field_dist_surface_win_count': (
             [
-                _get(f, 'best_finish_time_target_distance_surface')
+                _get(f, 'win_count_target_distance_surface')
+                for f in features_list
+            ],
+            True,
+        ),
+        # 安定性(馬場別優先、なければ通算)。値が小さいほど安定
+        'field_big_loss_rate': (
+            [
+                _get_surface_or_overall(
+                    f,
+                    'overall_big_loss_rate_target_surface',
+                    'overall_big_loss_rate',
+                )
                 for f in features_list
             ],
             False,
+        ),
+        'field_worst_finish': (
+            [
+                _get_surface_or_overall(
+                    f,
+                    'overall_worst_finish_target_surface',
+                    'overall_worst_finish',
+                )
+                for f in features_list
+            ],
+            False,
+        ),
+        'field_form_x_instability': (
+            [_get(f, 'form_x_instability') for f in features_list], False,
         ),
     }
     rank_data = {}
