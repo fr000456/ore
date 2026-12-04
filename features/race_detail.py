@@ -61,6 +61,12 @@ RACE_DETAIL_FEATURE_NAMES = (
     'recent_3_margin_min_target_surface',
     'recent_3_close_count_target_surface',
     'prev_margin_target_surface',
+    'target_surface_recent_3_count',
+    'prev_passing_first_target_surface',
+    'prev_passing_last_ratio_target_surface',
+    'recent_3_avg_pace_first_target_surface',
+    'recent_3_avg_pace_diff_target_surface',
+    'recent_3_avg_passing_last_target_surface',
     'shortening_2nd_course_switch_good',
     'shortening_2nd_high_pace_good',
     'shortening_2nd_long_distance',
@@ -648,6 +654,62 @@ def add_flag_combo_features(features, ctx):
     features['dirt_2nd_front_runner'] = int(dirt_2nd and front_runner)
 
 
+def add_surface_pace_passing_features(features, ctx):
+    """対象馬場での直近ペース・通過順。
+
+    ペース(ハロンタイム)と通過順は馬場で傾向が異なるため、
+    混在の prev_*/recent_3_* とは別に対象馬場一致分のみで集計する。
+    馬場替わりで同馬場データがなければNone。
+    """
+    race_history = ctx.race_history
+    target_surface = ctx.target_race_surface
+    surface_history = [
+        race for race in race_history
+        if target_surface and race.get('surface') == target_surface
+    ]
+    surface_races_3 = surface_history[:3]
+    features['target_surface_recent_3_count'] = len(surface_races_3)
+
+    # 対象馬場での直近レースの通過順(脚質)
+    surface_positions = _passing_positions(
+        surface_history[0].get('passing_order')
+    ) if surface_history else []
+    if surface_positions:
+        features['prev_passing_first_target_surface'] = surface_positions[0]
+        prev_field = surface_history[0].get('field_size')
+        features['prev_passing_last_ratio_target_surface'] = (
+            surface_positions[-1] / prev_field
+            if isinstance(prev_field, (int, float)) and prev_field > 0
+            else None
+        )
+    else:
+        features['prev_passing_first_target_surface'] = None
+        features['prev_passing_last_ratio_target_surface'] = None
+
+    # 対象馬場直近3走のペース・最終コーナー通過順
+    pace_diffs = []
+    pace_firsts = []
+    last_corner_positions = []
+    for race in surface_races_3:
+        pair = _pace_values(race.get('pace'))
+        if pair:
+            pace_firsts.append(pair[0])
+            pace_diffs.append(pair[0] - pair[1])
+        positions = _passing_positions(race.get('passing_order'))
+        if positions:
+            last_corner_positions.append(positions[-1])
+    features['recent_3_avg_pace_first_target_surface'] = (
+        sum(pace_firsts) / len(pace_firsts) if pace_firsts else None
+    )
+    features['recent_3_avg_pace_diff_target_surface'] = (
+        sum(pace_diffs) / len(pace_diffs) if pace_diffs else None
+    )
+    features['recent_3_avg_passing_last_target_surface'] = (
+        sum(last_corner_positions) / len(last_corner_positions)
+        if last_corner_positions else None
+    )
+
+
 def add_race_detail_features(features, ctx):
     """Add all race-detail feature groups."""
     add_passing_features(features, ctx)
@@ -656,4 +718,5 @@ def add_race_detail_features(features, ctx):
     add_track_condition_features(features, ctx)
     add_course_change_features(features, ctx)
     add_margin_features(features, ctx)
+    add_surface_pace_passing_features(features, ctx)
     add_flag_combo_features(features, ctx)

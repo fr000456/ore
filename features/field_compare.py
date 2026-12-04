@@ -68,6 +68,20 @@ def _course_top3_effective(features):
     return rate
 
 
+def _surface_top3_rate(features):
+    """対象馬場での通算top3率(芝ダート混在を避ける)。"""
+    return _get(features, 'top3_rate_target_surface')
+
+
+def _surface_avg_finish(features):
+    """対象馬場での通算平均着順。経験がなければNone。"""
+    if _get(features, 'target_surface_is_turf') == 1:
+        return _get(features, 'overall_avg_finish_turf')
+    if _get(features, 'target_surface_is_dirt') == 1:
+        return _get(features, 'overall_avg_finish_dirt')
+    return None
+
+
 def add_field_compare_features(features_list):
     """Inject field-level comparison features into each feature dict.
 
@@ -81,6 +95,8 @@ def add_field_compare_features(features_list):
     # --- フィールド全体の強さ(文脈) ---
     top3_vals = [_get(f, 'overall_top3_rate') for f in features_list]
     mean_top3, std_top3 = _mean_std(top3_vals)
+    surface_top3_vals = [_surface_top3_rate(f) for f in features_list]
+    mean_surface_top3, std_surface_top3 = _mean_std(surface_top3_vals)
 
     # --- 馬ごとのフィールド内順位・パーセンタイル ---
     # タイム系は馬場状態(良/稍重/重/不良)で基準が変わるため横比較に使わない。
@@ -97,6 +113,13 @@ def add_field_compare_features(features_list):
         ),
         'field_overall_win_count': (
             [_get(f, 'overall_win_count') for f in features_list], True,
+        ),
+        # 対象馬場での通算成績(芝ダート混在のoverall_*を使わない)
+        'field_surface_top3_rate': (
+            surface_top3_vals, True,
+        ),
+        'field_surface_avg_finish': (
+            [_surface_avg_finish(f) for f in features_list], False,
         ),
         # 当該コースでの成績(経験なし=0として最下位扱い)。
         # 未勝利のtop3常連は実効値を割引いて順位付けする。
@@ -177,6 +200,8 @@ def add_field_compare_features(features_list):
         # フィールド強度の文脈
         features['field_overall_top3_rate_mean'] = mean_top3
         features['field_overall_top3_rate_std'] = std_top3
+        features['field_surface_top3_rate_mean'] = mean_surface_top3
+        features['field_surface_top3_rate_std'] = std_surface_top3
 
         # 順位・パーセンタイル(1=最良)
         for name in metrics:
