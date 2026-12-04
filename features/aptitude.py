@@ -211,6 +211,51 @@ def add_surface_features(features, ctx):
         if target_condition_races else None
     )
 
+    # === 勝ち鞍×安定性の交互作用 ===
+    # condition test期間で確認された過大/過小評価の修正用。
+    # 「経験あり未勝利×不安定×直近好調」は pred 0.296 vs actual 0.259 (+3.7pt過大)。
+    # 「コース・距離馬場の両方勝利×安定」は pred 0.373 vs actual 0.395 (-2.2pt過小)。
+    win_course = features.get('win_count_target_course')
+    win_dist = features.get('win_count_target_distance_surface')
+    exp_course = features.get('target_course_experience_count') or 0
+    exp_dist = features.get('target_distance_surface_experience_count') or 0
+    big_loss = features.get('overall_big_loss_rate')
+    worst = features.get('overall_worst_finish')
+    recent3_top3 = features.get('recent_3_top3_rate')
+
+    unwon_any = (
+        (exp_course >= 2 and win_course == 0)
+        or (exp_dist >= 2 and win_dist == 0)
+    )
+    unstable = (
+        (isinstance(big_loss, (int, float)) and big_loss > 0.2)
+        or (isinstance(worst, (int, float)) and worst >= 13)
+    )
+    hot = (
+        isinstance(recent3_top3, (int, float)) and recent3_top3 >= 0.5
+    )
+    stable = (
+        (isinstance(big_loss, (int, float)) and big_loss <= 0.1)
+        and (isinstance(worst, (int, float)) and worst <= 10)
+    )
+    has_win_pair = (
+        isinstance(win_course, (int, float)) and win_course >= 1
+    ) and (
+        isinstance(win_dist, (int, float)) and win_dist >= 1
+    )
+
+    if (
+        isinstance(win_course, (int, float))
+        and isinstance(win_dist, (int, float))
+        and isinstance(big_loss, (int, float))
+        and isinstance(worst, (int, float))
+    ):
+        features['unwon_unstable_hot'] = int(unwon_any and unstable and hot)
+        features['win_both_stable'] = int(has_win_pair and stable)
+    else:
+        features['unwon_unstable_hot'] = None
+        features['win_both_stable'] = None
+
 
 def add_prev_condition_flags(features, ctx):
     """Add last-race distance/course and their one-hot flags."""

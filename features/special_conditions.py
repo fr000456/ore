@@ -105,6 +105,8 @@ PROMOTION_SECOND_RESULT_FEATURES_TO_RECALCULATE = (
     'win_rate_target_course',
     'best_finish_target_course',
     'form_x_instability',
+    'unwon_unstable_hot',
+    'win_both_stable',
     'is_unwon_maiden_class_challenge',
 )
 
