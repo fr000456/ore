@@ -138,6 +138,7 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'promotion_2nd_positive_signal_count',
     'form_x_instability',
     'unwon_unstable_hot',
+    'unwon_unstable_hot_turf',
     'win_both_stable',
     'promotion_2nd_prev_course_match',
     'promotion_2nd_prev_distance_diff',

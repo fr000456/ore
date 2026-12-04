@@ -252,9 +252,16 @@ def add_surface_features(features, ctx):
     ):
         features['unwon_unstable_hot'] = int(unwon_any and unstable and hot)
         features['win_both_stable'] = int(has_win_pair and stable)
+        # 芝限定版: test期間で芝のみ+6.6ptの過大評価(ダートは誤差内)
+        features['unwon_unstable_hot_turf'] = (
+            int(unwon_any and unstable and hot)
+            if ctx.target_race_surface == '芝'
+            else 0
+        )
     else:
         features['unwon_unstable_hot'] = None
         features['win_both_stable'] = None
+        features['unwon_unstable_hot_turf'] = None
 
 
 def add_prev_condition_flags(features, ctx):
