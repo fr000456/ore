@@ -1442,6 +1442,9 @@
       )
         warn.push("今回条件への場替わり不調");
     }
+    const courseWinlessRate = num(features.course_winless_top3_rate);
+    if (courseWinlessRate !== null && courseWinlessRate >= 0.4)
+      warn.push("コース未勝利のtop3常連");
 
     return { good, warn };
   }
