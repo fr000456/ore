@@ -1958,8 +1958,12 @@ def predict_v2():
                     continue
                 p_top3 = predict_probability(models['top3'], features)
                 p_win = predict_probability(models['win'], features)
-                from feature_engineering import apply_course_winless_top3_penalty
+                from feature_engineering import (
+                    apply_course_winless_top3_penalty,
+                    apply_condition_win_stability_adjustment,
+                )
                 p_top3 = apply_course_winless_top3_penalty(p_top3, features)
+                p_top3 = apply_condition_win_stability_adjustment(p_top3, features)
                 predictions.append({
                     'horse_id': horse_id,
                     'probability': p_top3,

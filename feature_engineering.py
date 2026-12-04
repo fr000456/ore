@@ -65,6 +65,13 @@ UNWON_MAIDEN_CLASS_CHALLENGE_PROBABILITY_FACTOR = 0.35
 COURSE_WINLESS_TOP3_RATE_THRESHOLD = 0.4
 COURSE_WINLESS_TOP3_PROBABILITY_FACTOR = 0.85
 BOTH_WINLESS_TOP3_PROBABILITY_FACTOR = 0.79
+# 「コース&距離馬場の両方で勝利があり安定(大敗少)」の過小評価ブーストと、
+# 「両方勝利あるが大敗多」の過大評価ペナルティ。
+# condition test期間で 乖離 -4.0pt / +4.2pt、open でも -12pt級の過小評価。
+# top3確率にのみ適用する。
+CONDITION_BOTH_WINS_UNSTABLE_BIG_LOSS_THRESHOLD = 0.4
+CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR = 1.10
+CONDITION_BOTH_WINS_UNSTABLE_PENALTY_FACTOR = 0.80
 
 SURFACE_FILTERED_FINISH_FEATURES = {
     'last_finish',
@@ -245,6 +252,29 @@ def apply_course_winless_top3_penalty(probability, features):
     if course_hit:
         return probability * COURSE_WINLESS_TOP3_PROBABILITY_FACTOR
     return probability
+
+
+def apply_condition_win_stability_adjustment(probability, features):
+    """「コース&距離馬場の両方で勝利」の馬の安定性に応じて補正する。
+
+    両方勝利 & 大敗率<0.4 は test期間で約-4pt過小評価のためブースト、
+    両方勝利 & 大敗率>=0.4 は約+4pt過大評価のためペナルティ。
+    """
+    if (features.get('win_count_target_course') or 0) < 1:
+        return probability
+    if (features.get('win_count_target_distance_surface') or 0) < 1:
+        return probability
+    big_loss_rate = features.get('overall_big_loss_rate_target_surface')
+    if not isinstance(big_loss_rate, (int, float)):
+        return probability
+    # 大敗多ペナルティは経験4走以上でのみ有意(+5.5pt)。経験2-3走は+1.6ptと弱く、
+    # 少数経験の大敗率はノイズになりやすいため補正なしとする。
+    experience = features.get('target_distance_surface_experience_count') or 0
+    if big_loss_rate >= CONDITION_BOTH_WINS_UNSTABLE_BIG_LOSS_THRESHOLD:
+        if experience >= 4:
+            return probability * CONDITION_BOTH_WINS_UNSTABLE_PENALTY_FACTOR
+        return probability
+    return probability * CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR
 
 
 def calculate_horse_features(

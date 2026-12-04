@@ -255,10 +255,15 @@ def backtest_race_v2(race_id, target_race=None):
                         num_iteration=best_iteration,
                     )[0]
                 )
-            from feature_engineering import apply_course_winless_top3_penalty
+            from feature_engineering import (
+                apply_course_winless_top3_penalty,
+                apply_condition_win_stability_adjustment,
+            )
             top3 = apply_course_winless_top3_penalty(
                 probs.get('top3'), features
             ) if probs.get('top3') is not None else None
+            if top3 is not None:
+                top3 = apply_condition_win_stability_adjustment(top3, features)
             row.update({
                 'probability': top3,
                 'probability_top3': top3,
