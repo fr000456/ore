@@ -56,6 +56,11 @@ RACE_DETAIL_FEATURE_NAMES = (
     'recent_3_avg_margin',
     'recent_3_margin_min',
     'recent_3_close_count',
+    'recent_3_margin_surface_count',
+    'recent_3_avg_margin_target_surface',
+    'recent_3_margin_min_target_surface',
+    'recent_3_close_count_target_surface',
+    'prev_margin_target_surface',
     'shortening_2nd_course_switch_good',
     'shortening_2nd_high_pace_good',
     'shortening_2nd_long_distance',
@@ -524,6 +529,42 @@ def add_margin_features(features, ctx):
     features['recent_3_close_count'] = (
         sum(1 for margin in margins if margin <= 1.0)
         if margins else None
+    )
+
+    # 着差は馬場で意味が異なる(芝は秒差/ダートは馬身表記)ため、
+    # 対象馬場の直近3走(馬場一致分)で別途集計する。
+    # 馬場替わりで同馬場データがなければNoneとなり、
+    # is_course_change / course_switch_surface_change_top3_rate が効く。
+    target_surface = ctx.target_race_surface
+    surface_history = [
+        race for race in race_history
+        if target_surface and race.get('surface') == target_surface
+    ]
+    surface_races_3 = surface_history[:3]
+    features['recent_3_margin_surface_count'] = len(surface_races_3)
+    surface_margins = []
+    for race in surface_races_3:
+        margin = _race_margin(race)
+        if margin is not None:
+            surface_margins.append(margin)
+    features['recent_3_avg_margin_target_surface'] = (
+        sum(surface_margins) / len(surface_margins)
+        if surface_margins else None
+    )
+    features['recent_3_margin_min_target_surface'] = (
+        min(surface_margins) if surface_margins else None
+    )
+    features['recent_3_close_count_target_surface'] = (
+        sum(1 for margin in surface_margins if margin <= 1.0)
+        if surface_margins else None
+    )
+    # 前走が対象馬場なら前走着差もそのまま使える。違えばNone。
+    features['prev_margin_target_surface'] = (
+        prev_margin
+        if race_history
+        and target_surface
+        and race_history[0].get('surface') == target_surface
+        else None
     )
 
 

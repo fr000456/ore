@@ -465,3 +465,23 @@ def add_last3f_features(features, ctx):
     else:
         features['avg_last_3f'] = None
 
+    # 上がり3Fは芝とダートで基準が異なるため、対象馬場のみで平均する。
+    # 馬場替わりで同馬場のデータがない場合はNone(モデルは場替わり特徴量に頼る)。
+    target_surface = ctx.target_race_surface
+    surface_last3f = []
+    if target_surface:
+        for race in ctx.race_history:
+            if race.get('surface') != target_surface:
+                continue
+            raw = race.get('last_3f')
+            if not raw:
+                continue
+            try:
+                surface_last3f.append(float(raw))
+            except (TypeError, ValueError):
+                continue
+    features['avg_last_3f_target_surface'] = (
+        sum(surface_last3f) / len(surface_last3f)
+        if surface_last3f else None
+    )
+
