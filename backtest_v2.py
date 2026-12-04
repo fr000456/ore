@@ -143,6 +143,8 @@ def _compute_target_features(target_race, race_weights=None):
         )
         target_features.append(features)
         horse_ids.append(horse_id)
+    from features.field_compare import add_field_compare_features
+    add_field_compare_features(target_features)
     return target_date, race_class, target_features, horse_ids
 
 

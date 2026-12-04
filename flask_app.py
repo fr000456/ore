@@ -1916,6 +1916,7 @@ def predict_v2():
         from feature_engineering import calculate_horse_features, get_horse_race_history
 
         predictions = []
+        feature_entries = []
         for horse_index, horse_id in enumerate(horse_ids):
             try:
                 race_history = get_horse_race_history(str(horse_id))
@@ -1932,9 +1933,23 @@ def predict_v2():
                     target_horse_weight=parsed_horse_weights[horse_index],
                     field_gates=horse_gates,
                 )
+                feature_entries.append((str(horse_id), features, None))
+            except Exception as e:
+                feature_entries.append((str(horse_id), None, str(e)))
+
+        # 出走馬全頭の特徴量が揃ってからフィールド比較特徴量を注入
+        from features.field_compare import add_field_compare_features
+        add_field_compare_features(
+            [f for _, f, _ in feature_entries if f]
+        )
+
+        for horse_id, features, feature_error in feature_entries:
+            try:
+                if feature_error is not None:
+                    raise ValueError(feature_error)
                 if not features:
                     predictions.append({
-                        'horse_id': str(horse_id),
+                        'horse_id': horse_id,
                         'probability': 0.0,
                         'probability_top3': 0.0,
                         'probability_win': 0.0,
@@ -1944,7 +1959,7 @@ def predict_v2():
                 p_top3 = predict_probability(models['top3'], features)
                 p_win = predict_probability(models['win'], features)
                 predictions.append({
-                    'horse_id': str(horse_id),
+                    'horse_id': horse_id,
                     'probability': p_top3,
                     'probability_top3': p_top3,
                     'probability_win': p_win,
@@ -1952,7 +1967,7 @@ def predict_v2():
                 })
             except Exception as e:
                 predictions.append({
-                    'horse_id': str(horse_id),
+                    'horse_id': horse_id,
                     'probability': 0.0,
                     'probability_top3': 0.0,
                     'probability_win': 0.0,

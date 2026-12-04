@@ -131,6 +131,16 @@ def second_start_flag(race_history, predicate):
     return False
 
 
+def parse_finish_time_seconds(value):
+    """'1:24.8' → 84.8 のようにタイム文字列を秒に変換。失敗時None。"""
+    if not isinstance(value, str):
+        return None
+    match = re.match(r'^(\d+):(\d+(?:\.\d+)?)$', value.strip())
+    if not match:
+        return None
+    return int(match.group(1)) * 60 + float(match.group(2))
+
+
 def gate_position_group(gate, field_size):
     position = normalized_gate_position(gate, field_size)
     if position is None:

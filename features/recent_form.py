@@ -226,6 +226,13 @@ def add_recent_form_features(features, ctx):
     if valid_finish:
         features['overall_top3_rate'] = sum(1 for r in valid_finish if r['finish_position'] <= 3) / len(valid_finish)
         features['overall_avg_finish'] = sum(r['finish_position'] for r in valid_finish) / len(valid_finish)
+        # 通算勝利数: フィールド内比較・勝ち鞍評価の基礎情報
+        features['overall_win_count'] = sum(
+            1 for r in valid_finish if r['finish_position'] == 1
+        )
+        features['overall_win_rate'] = (
+            features['overall_win_count'] / len(valid_finish)
+        )
         # 通算の安定性: 直近だけでなくキャリア全体の大敗・最悪着順
         features['overall_worst_finish'] = max(
             r['finish_position'] for r in valid_finish
@@ -239,6 +246,8 @@ def add_recent_form_features(features, ctx):
         features['overall_avg_finish'] = None
         features['overall_worst_finish'] = None
         features['overall_big_loss_rate'] = None
+        features['overall_win_count'] = 0
+        features['overall_win_rate'] = None
 
     # === 安定性×調子の交互作用 ===
     # 「直近好調」に見えても大敗体質の馬は過大評価されやすい。

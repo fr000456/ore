@@ -156,6 +156,7 @@ def main():
             default=len(entries),
         ) or len(entries)
 
+        race_entries = []
         for entry in entries:
             horse_id = entry.get('horse_id')
             finish = entry.get('finish_position')
@@ -181,13 +182,17 @@ def main():
                 target_horse_weight=entry.get('horse_weight'),
                 field_gates=[e.get('gate') for e in entries],
             )
+            race_entries.append((entry, features, finish))
+        from features.field_compare import add_field_compare_features
+        add_field_compare_features([f for _, f, _ in race_entries])
+        for entry, features, finish in race_entries:
             samples.append({
                 'features': features,
                 'target_top3': int(finish <= 3),
                 'target_win': int(finish == 1),
                 'race_id': str(race_id),
                 'race_date': parsed_date.strftime('%Y/%m/%d'),
-                'horse_id': str(horse_id),
+                'horse_id': str(entry.get('horse_id')),
                 'division': division,
                 'course': course_norm,
                 'surface': surface,

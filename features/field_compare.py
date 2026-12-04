@@ -1,0 +1,131 @@
+"""Field-comparison features: within-race relative strength and pace.
+
+add_field_compare_features(features_list) is called AFTER all starters'
+base features have been computed for the same race. It injects field_*
+keys into each feature dict in place. It is intentionally NOT part of
+calculate_horse_features: the values depend on the whole field, so the
+caller (build_dataset / backtest_v2 / predict endpoint) applies it as a
+post-pass once every horse's features exist.
+"""
+
+
+def _rank_pct(values, higher_is_better=True):
+    """values: list of (index, value|None).
+
+    Returns {index: (rank, pct)} where rank=1 is best and pct in [0,1]
+    with 1.0 = best. Missing values get (None, None).
+    """
+    valid = [(i, v) for i, v in enumerate(values) if isinstance(v, (int, float))]
+    if not valid:
+        return {i: (None, None) for i in range(len(values))}
+    ordered = sorted(valid, key=lambda iv: iv[1], reverse=higher_is_better)
+    n = len(ordered)
+    out = {i: (None, None) for i in range(len(values))}
+    for rank, (i, _) in enumerate(ordered, start=1):
+        pct = 1.0 if n == 1 else (n - rank) / (n - 1)
+        out[i] = (rank, pct)
+    return out
+
+
+def _mean_std(values):
+    vals = [v for v in values if isinstance(v, (int, float))]
+    if not vals:
+        return None, None
+    mean = sum(vals) / len(vals)
+    if len(vals) < 2:
+        return mean, 0.0
+    var = sum((v - mean) ** 2 for v in vals) / len(vals)
+    return mean, var ** 0.5
+
+
+def _get(features, key):
+    value = features.get(key)
+    return value if isinstance(value, (int, float)) else None
+
+
+def add_field_compare_features(features_list):
+    """Inject field-level comparison features into each feature dict.
+
+    features_list: list of feature dicts, one per starter in the same
+    race, in entry order. Dicts are modified in place.
+    """
+    n = len(features_list)
+    if n == 0:
+        return
+
+    # --- フィールド全体の強さ(文脈) ---
+    top3_vals = [_get(f, 'overall_top3_rate') for f in features_list]
+    mean_top3, std_top3 = _mean_std(top3_vals)
+
+    # --- 馬ごとのフィールド内順位・パーセンタイル ---
+    metrics = {
+        'field_overall_top3_rate': (
+            top3_vals, True,
+        ),
+        'field_overall_avg_finish': (
+            [_get(f, 'overall_avg_finish') for f in features_list], False,
+        ),
+        'field_recent_3_top3_rate': (
+            [_get(f, 'recent_3_top3_rate') for f in features_list], True,
+        ),
+        'field_overall_win_count': (
+            [_get(f, 'overall_win_count') for f in features_list], True,
+        ),
+        'field_best_time': (
+            [
+                _get(f, 'best_finish_time_target_distance_surface')
+                for f in features_list
+            ],
+            False,
+        ),
+    }
+    rank_data = {}
+    for name, (values, higher_better) in metrics.items():
+        rank_data[name] = _rank_pct(values, higher_better)
+
+    # --- 脚質・ペース構成 ---
+    front_flags = [
+        1 if (_get(f, 'prev_passing_first') or 99) <= 3 else 0
+        for f in features_list
+    ]
+    closer_flags = [
+        1 if (_get(f, 'prev_passing_last_ratio') or 0) >= 0.75 else 0
+        for f in features_list
+    ]
+    front_count = sum(front_flags)
+    closer_count = sum(closer_flags)
+    front_pct = front_count / n
+    closer_pct = closer_count / n
+
+    for i, features in enumerate(features_list):
+        # フィールド強度の文脈
+        features['field_overall_top3_rate_mean'] = mean_top3
+        features['field_overall_top3_rate_std'] = std_top3
+
+        # 順位・パーセンタイル(1=最良)
+        for name in metrics:
+            rank, pct = rank_data[name][i]
+            features[f'{name}_rank'] = rank
+            features[f'{name}_pct'] = pct
+
+        # ペース構成
+        features['field_front_count'] = front_count
+        features['field_front_pct'] = front_pct
+        features['field_closer_count'] = closer_count
+        features['field_closer_pct'] = closer_pct
+        is_front = front_flags[i] == 1
+        is_closer = closer_flags[i] == 1
+        features['is_lone_front_runner'] = (
+            int(is_front and front_count == 1)
+        )
+        features['is_lone_closer'] = (
+            int(is_closer and closer_count == 1)
+        )
+        # 前に行きたい馬が多い展開での差し/追込有利度
+        features['closer_x_front_pressure'] = (
+            closer_pct if is_closer else 0.0
+        )
+        # 先行型が密集したときの自身の不利(逃げ争いリスク)
+        features['front_x_crowd_pressure'] = (
+            front_pct if is_front else 0.0
+        )

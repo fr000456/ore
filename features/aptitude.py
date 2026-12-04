@@ -1,5 +1,6 @@
 """Aptitude features: distance, course, surface, class and change-of-condition."""
 
+from .common import parse_finish_time_seconds
 from .recent_form import JRA_COURSES
 
 DISTANCE_BUCKETS = [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 3000]
@@ -64,6 +65,15 @@ def add_distance_features(features, ctx):
     features['best_finish_target_distance_surface'] = (
         min(race['finish_position'] for race in distance_surface_races)
         if distance_surface_races else None
+    )
+    # 対象距離・馬場でのベストタイム(持ち時計): フィールド内比較用
+    target_times = [
+        parse_finish_time_seconds(race.get('finish_time'))
+        for race in distance_surface_races
+    ]
+    target_times = [t for t in target_times if t is not None]
+    features['best_finish_time_target_distance_surface'] = (
+        min(target_times) if target_times else None
     )
     features['win_count_target_distance'] = sum(
         1 for race in dist_races if race['finish_position'] == 1
