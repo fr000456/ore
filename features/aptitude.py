@@ -65,16 +65,6 @@ def add_distance_features(features, ctx):
         min(race['finish_position'] for race in distance_surface_races)
         if distance_surface_races else None
     )
-    # 経験あり未勝利: この距離・馬場で走ったことがあるのに勝ち鞍がない。
-    # 初経験(None)と区別するため経験なしはNone。
-    features['unwon_despite_target_distance_surface_experience'] = (
-        int(
-            len(distance_surface_races) > 0
-            and features['win_count_target_distance_surface'] == 0
-        )
-        if distance_surface_races
-        else None
-    )
     features['win_count_target_distance'] = sum(
         1 for race in dist_races if race['finish_position'] == 1
     )
@@ -149,13 +139,6 @@ def add_course_features(features, ctx):
         min(r['finish_position'] for r in course_valid)
         if course_valid else None
     )
-    # 経験あり未勝利: この競馬場で走ったことがあるのに勝ち鞍がない
-    features['unwon_despite_target_course_experience'] = (
-        int(len(course_valid) > 0 and features['win_count_target_course'] == 0)
-        if course_valid
-        else None
-    )
-
     # === 競馬場実績の詳細化（各競馬場での3着内率） ===
     for course in JRA_COURSES:
         course_races_detail = [

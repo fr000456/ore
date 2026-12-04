@@ -223,21 +223,7 @@ def add_recent_form_features(features, ctx):
     # condition test期間: 直近3走好調かつ big_loss>0.2 の馬は top3率24.6%
     # (対照の安定馬は40.7%)。
     recent3_top3 = features.get('recent_3_top3_rate')
-    recent3_avg = features.get('recent_3_avg_finish')
     big_loss = features.get('overall_big_loss_rate')
-    recent_hot = (
-        (isinstance(recent3_top3, (int, float)) and recent3_top3 >= 0.5)
-        or (isinstance(recent3_avg, (int, float)) and recent3_avg <= 4.5)
-    )
-    features['recent_hot_big_loss_prone'] = (
-        int(
-            recent_hot
-            and isinstance(big_loss, (int, float))
-            and big_loss > 0.2
-        )
-        if big_loss is not None
-        else None
-    )
     features['form_x_instability'] = (
         recent3_top3 * big_loss
         if isinstance(recent3_top3, (int, float))
