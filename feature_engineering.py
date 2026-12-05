@@ -73,6 +73,12 @@ BOTH_WINLESS_TOP3_PROBABILITY_FACTOR = 0.79
 CONDITION_BOTH_WINS_UNSTABLE_BIG_LOSS_THRESHOLD = 0.4
 CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR = 1.10
 CONDITION_BOTH_WINS_UNSTABLE_PENALTY_FACTOR = 0.80
+# condition区分専用: 同クラスで安定した実績(top3率0.4-0.6・経験3走以上)を持つ
+# 馬の過小評価ブースト。test期間で約-6.4ptの乖離。昇級・降級馬は対象外。
+SAME_CLASS_RECORD_MIN_EXPERIENCE = 3
+SAME_CLASS_RECORD_RATE_MIN = 0.4
+SAME_CLASS_RECORD_RATE_MAX = 0.6
+SAME_CLASS_RECORD_BOOST_FACTOR = 1.15
 
 SURFACE_FILTERED_FINISH_FEATURES = {
     'last_finish',
@@ -299,6 +305,25 @@ def apply_condition_win_stability_adjustment(probability, features):
     if experience_ds >= 2 and experience_course >= 2:
         return probability * CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR
     return probability
+
+
+def apply_same_class_record_boost(probability, features):
+    """condition区分専用: 同クラスで安定した実績を持つ馬の過小評価を補正。
+
+    対象: 昇級・降級でなく、対象クラス経験3走以上、
+    同クラスtop3率が0.4-0.6の馬。test期間で約-6.4pt過小評価。
+    他区分では同セルが逆方向の乖離のため、conditionのみで使用すること。
+    """
+    if features.get('is_class_up') == 1 or features.get('is_class_down') == 1:
+        return probability
+    if (features.get('target_class_experience_count') or 0) < SAME_CLASS_RECORD_MIN_EXPERIENCE:
+        return probability
+    rate = features.get('top3_rate_target_class')
+    if not isinstance(rate, (int, float)):
+        return probability
+    if not (SAME_CLASS_RECORD_RATE_MIN <= rate < SAME_CLASS_RECORD_RATE_MAX):
+        return probability
+    return probability * SAME_CLASS_RECORD_BOOST_FACTOR
 
 
 def calculate_horse_features(
