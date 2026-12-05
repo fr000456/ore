@@ -267,14 +267,19 @@ def apply_condition_win_stability_adjustment(probability, features):
     big_loss_rate = features.get('overall_big_loss_rate_target_surface')
     if not isinstance(big_loss_rate, (int, float)):
         return probability
-    # 大敗多ペナルティは経験4走以上でのみ有意(+5.5pt)。経験2-3走は+1.6ptと弱く、
-    # 少数経験の大敗率はノイズになりやすいため補正なしとする。
-    experience = features.get('target_distance_surface_experience_count') or 0
+    # ブーストは「両勝利」の実績が各2走以上ある馬に限定する。
+    # 経験1走での勝利は偶然性が高く、休み明け等と重なると過大評価になりやすい。
+    experience_ds = features.get('target_distance_surface_experience_count') or 0
+    experience_course = features.get('target_course_experience_count') or 0
     if big_loss_rate >= CONDITION_BOTH_WINS_UNSTABLE_BIG_LOSS_THRESHOLD:
-        if experience >= 4:
+        # 大敗多ペナルティは経験4走以上でのみ有意(+5.5pt)。経験2-3走は+1.6ptと弱く、
+        # 少数経験の大敗率はノイズになりやすいため補正なしとする。
+        if experience_ds >= 4:
             return probability * CONDITION_BOTH_WINS_UNSTABLE_PENALTY_FACTOR
         return probability
-    return probability * CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR
+    if experience_ds >= 2 and experience_course >= 2:
+        return probability * CONDITION_BOTH_WINS_STABLE_BOOST_FACTOR
+    return probability
 
 
 def calculate_horse_features(
