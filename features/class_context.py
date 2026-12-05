@@ -66,6 +66,46 @@ def add_class_context_features(features, ctx):
         if target_class_races else None
     )
 
+    # 近走のクラス構成: 「同じクラスでの直近成績」と「近走が下級クラス中心か」を分離する。
+    # recent_N_avg_finish等はクラスを問わず混在するため、昇級馬の下級クラスでの
+    # 好走が「近走好調」として過大評価される問題への対応。
+    if target_class is not None:
+        # 直近3走(全体)のうち対象クラスだった数
+        last3 = ctx.race_history[:3]
+        features['recent_3_same_class_count'] = sum(
+            1 for race in last3
+            if parse_race_class(race.get('race_class')) == target_class
+        )
+        # 直近3走の(対象クラス - 実施クラス)平均。正=近走は下級中心、負=上級での実績
+        class_diffs = []
+        for race in last3:
+            rc = parse_race_class(race.get('race_class'))
+            if rc is not None:
+                class_diffs.append(target_class - rc)
+        features['recent_3_avg_class_diff'] = (
+            sum(class_diffs) / len(class_diffs) if class_diffs else None
+        )
+        # 直近の同クラス戦(最大3走)の成績
+        recent_same = [
+            race for race in race_history
+            if parse_race_class(race.get('race_class')) == target_class
+            and race.get('finish_position') is not None
+        ][:3]
+        features['recent_3_avg_finish_target_class'] = (
+            sum(r['finish_position'] for r in recent_same) / len(recent_same)
+            if recent_same else None
+        )
+        features['recent_3_top3_rate_target_class'] = (
+            sum(1 for r in recent_same if r['finish_position'] <= 3)
+            / len(recent_same)
+            if recent_same else None
+        )
+    else:
+        features['recent_3_same_class_count'] = None
+        features['recent_3_avg_class_diff'] = None
+        features['recent_3_avg_finish_target_class'] = None
+        features['recent_3_top3_rate_target_class'] = None
+
     # OP以上での前走クラス×前走着順特徴量
     # OP戦（target_class >= 4 or 9）でのみ計算
     if target_class is not None and target_class >= 4:

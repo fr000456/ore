@@ -13,6 +13,7 @@ from features import (
     aptitude,
     class_context,
     gates,
+    last3f_field,
     race_detail,
     recent_form,
     special_conditions,
@@ -134,6 +135,24 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'course_winless_top3_rate',
     'dist_surface_winless_top3_rate',
     'avg_last_3f_target_surface',
+    'recent_5_avg_l3f_diff_best',
+    'recent_5_avg_l3f_diff_best_target_surface',
+    'recent_5_avg_l3f_diff_board',
+    'recent_5_avg_l3f_diff_board_target_surface',
+    'recent_5_avg_l3f_diff_second',
+    'recent_5_avg_l3f_diff_second_target_surface',
+    'recent_5_l3f_rank1_count',
+    'recent_5_l3f_rank1_count_target_surface',
+    'recent_5_l3f_top3_count',
+    'recent_5_l3f_top3_count_target_surface',
+    'prev_l3f_diff_best',
+    'prev_l3f_diff_board',
+    'prev_l3f_diff_second',
+    'prev_l3f_field_rank',
+    'recent_3_same_class_count',
+    'recent_3_avg_class_diff',
+    'recent_3_avg_finish_target_class',
+    'recent_3_top3_rate_target_class',
     'style_front_rate',
     'style_closer_rate',
     'style_dominant_group',
@@ -379,6 +398,7 @@ def calculate_horse_features(
     special_conditions.add_second_race_flags(features, ctx)
     aptitude.add_course_change_score(features, ctx)
     recent_form.add_last3f_features(features, ctx)
+    last3f_field.add_last3f_field_features(features, ctx)
     race_detail.add_race_detail_features(features, ctx)
     special_conditions.init_promotion_ignore_features(features)
 
