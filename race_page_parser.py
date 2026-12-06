@@ -122,13 +122,50 @@ def _extract_track_condition(soup):
         if m:
             cond = m.group(2)
             return "稍" if cond == "稍重" else ("不" if cond == "不良" else cond)
+
+    # メインサイト結果ページ: .RaceData01 内の馬場状態表記
+    race_data = soup.select_one(".RaceData01")
+    if race_data:
+        for el in race_data.find_all(True):
+            t = _text(el)
+            if t in ("良", "稍重", "稍", "重", "不良", "不"):
+                return "稍" if t == "稍重" else ("不" if t == "不良" else t)
+        m = re.search(r"(?:^|[\s/])（良|稍重|稍|重|不良|不）(?=[\s/]|$)", _text(race_data))
+        if m:
+            cond = m.group(1)
+            return "稍" if cond == "稍重" else ("不" if cond == "不良" else cond)
     return None
 
 
+# db版(race_table_01)とメインサイト版(RaceTable01)でヘッダー表記が異なるため、
+# 代表的な表記をcanonical名に正規化する
+_RESULT_HEADER_ALIASES = {
+    "着順": "着順",
+    "枠": "枠番",
+    "枠番": "枠番",
+    "馬番": "馬番",
+    "馬名": "馬名",
+    "斤量": "斤量",
+    "騎手": "騎手",
+    "タイム": "タイム",
+    "着差": "着差",
+    "通過": "通過",
+    "コーナー通過順": "通過",
+    "上り": "上り",
+    "後3F": "上り",
+    "後3ハロン": "上り",
+    "人気": "人気",
+}
+
+
 def _result_entries(soup):
-    table = soup.select_one("table.race_table_01")
+    table = soup.select_one("table.race_table_01") or soup.select_one(
+        "table.RaceTable01"
+    )
     if table is None:
-        raise ValueError("result table table.race_table_01 was not found")
+        raise ValueError(
+            "result table (race_table_01 / RaceTable01) was not found"
+        )
 
     track_cond = _extract_track_condition(soup)
 
@@ -139,23 +176,32 @@ def _result_entries(soup):
     for tr in table.select("tr"):
         header_cells = tr.find_all(["th", "td"], recursive=False)
         header_texts = [_text(c).replace(" ", "") for c in header_cells]
-        if "馬番" in header_texts and "着順" in header_texts:
-            for label in (
-                "着順", "枠番", "馬番", "馬名", "斤量", "騎手",
-                "タイム", "着差", "通過", "上り", "人気", "馬体重",
-            ):
-                if label in header_texts:
-                    col_index[label] = header_texts.index(label)
+        canonical = [_RESULT_HEADER_ALIASES.get(t) for t in header_texts]
+        if "馬番" in canonical and "着順" in canonical:
+            for pos, label in enumerate(canonical):
+                if label and label not in col_index:
+                    col_index[label] = pos
+            for pos, t in enumerate(header_texts):
+                if t.startswith("馬体重") and "馬体重" not in col_index:
+                    col_index["馬体重"] = pos
             break
 
     # ヘッダーが取れない場合のフォールバック。
-    # 旧レイアウト(「その後」・タイム指数列なし)と現行レイアウトで
-    # 列位置が異なるため、行のセル数で判定する。
+    # db版は「その後」・タイム指数列の有無で列位置が変わるため行の
+    # セル数で判定し、メインサイト版は独自レイアウトを使う。
+    is_main_table = "RaceTable01" in (table.get("class") or [])
     max_cells = max(
         (len(r.find_all(["td", "th"], recursive=False)) for r in table.select("tr")),
         default=0,
     )
-    if max_cells >= 18:
+    if is_main_table:
+        # 着順/枠/馬番/馬名/性齢/斤量/騎手/タイム/着差/人気/単勝オッズ/後3F/通過順/厩舎/馬体重
+        fallback_index = {
+            "着順": 0, "枠番": 1, "馬番": 2, "馬名": 3, "斤量": 5,
+            "騎手": 6, "タイム": 7, "着差": 8, "人気": 9,
+            "通過": 12, "上り": 11, "馬体重": 14,
+        }
+    elif max_cells >= 18:
         fallback_index = {
             "着順": 0, "枠番": 1, "馬番": 2, "馬名": 3, "斤量": 6,
             "騎手": 7, "タイム": 8, "着差": 9, "通過": 15, "上り": 16,
@@ -168,8 +214,12 @@ def _result_entries(soup):
             "人気": 13, "馬体重": 14,
         }
 
+    # ヘッダー行が見つかった場合はそれを正とし、存在しない列は
+    # フォールバックindexに逃がさない（別レイアウトで誤読するため）
+    header_found = bool(col_index)
+
     def cell_at(cells, label):
-        idx = col_index.get(label, fallback_index.get(label))
+        idx = col_index.get(label) if header_found else fallback_index.get(label)
         if idx is None or idx >= len(cells):
             return None
         return cells[idx]
@@ -221,6 +271,19 @@ def _result_entries(soup):
             "horse_weight": horse_weight,
             "track_condition": track_cond,
         })
+
+    # メインサイト版は上り3Fセルに順位クラスが無く get_last_3f_rank が
+    # 全頭4を返してしまうため、タイム値から順位を再計算する
+    # (db版と同じく3位以内は実順位、それ以外は4)
+    if is_main_table:
+        timed = sorted(
+            {e["last_3f"] for e in entries if e["last_3f"] is not None}
+        )
+        rank_map = {v: i + 1 for i, v in enumerate(timed)}
+        for e in entries:
+            if e["last_3f"] is not None:
+                r = rank_map[e["last_3f"]]
+                e["last_3f_rank"] = r if r <= 3 else 4
 
     return table, entries
 

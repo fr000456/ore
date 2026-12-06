@@ -216,6 +216,76 @@
     return postRaceSnapshot(race, html, sourceUrl);
   }
 
+  // メインサイト結果ページのDOMからレース情報を抽出
+  // (.data_intro は無いので .RaceName/.RaceData01/.RaceData02 を使う)
+  function extractRaceFromMainDoc(doc, raceId) {
+    const raceName =
+      doc.querySelector(".RaceName")?.textContent.trim() || null;
+    const data01Text =
+      doc.querySelector(".RaceData01")?.textContent.replace(/\s+/g, " ").trim() ||
+      "";
+    const data02Text =
+      doc.querySelector(".RaceData02")?.textContent.replace(/\s+/g, " ").trim() ||
+      "";
+
+    const surfaceDistanceMatch = data01Text.match(
+      /(芝|ダ|障)[^0-9]{0,12}(\d+)\s*m/,
+    );
+    const courseMatch = data02Text.match(
+      /(東京|中山|京都|阪神|新潟|中京|札幌|函館|福島|小倉)/,
+    );
+    const fieldMatch = data02Text.match(/(\d+)\s*頭/);
+
+    // レース日: kaisai_date リンク優先、なければ title の「YYYY年M月D日」
+    const kaisaiHref = doc
+      .querySelector('a[href*="kaisai_date="]')
+      ?.getAttribute("href");
+    const kaisaiMatch = kaisaiHref?.match(/kaisai_date=(20\d{2})(\d{2})(\d{2})/);
+    const titleMatch = (doc.title || "").match(
+      /(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/,
+    );
+    let raceDate = null;
+    if (kaisaiMatch) {
+      raceDate = `${kaisaiMatch[1]}/${kaisaiMatch[2]}/${kaisaiMatch[3]}`;
+    } else if (titleMatch) {
+      raceDate = `${titleMatch[1]}/${titleMatch[2].padStart(2, "0")}/${titleMatch[3].padStart(2, "0")}`;
+    }
+
+    if (!raceDate || !courseMatch || !surfaceDistanceMatch) {
+      throw new Error(
+        `結果ページからレース情報を取得できません (race_id=${raceId})`,
+      );
+    }
+
+    const trackCondMatch = data01Text.match(
+      /(?:^|[\s/])（良|稍重|稍|重|不良|不）(?=[\s/]|$)/,
+    );
+    const trackCondition = trackCondMatch
+      ? { 稍重: "稍", 不良: "不" }[trackCondMatch[1]] || trackCondMatch[1]
+      : null;
+
+    return {
+      race_id: raceId,
+      race_date: raceDate,
+      course: courseMatch[1],
+      surface: { 芝: "芝", ダ: "ダート", 障: "障害" }[surfaceDistanceMatch[1]],
+      distance: Number(surfaceDistanceMatch[2]),
+      race_class: getRaceClassValue(`${raceName || ""} ${data02Text}`),
+      track_condition: trackCondition,
+      declared_field_size: fieldMatch ? Number(fieldMatch[1]) : null,
+      race_name: raceName,
+    };
+  }
+
+  // db版が未反映の新しいレース用フォールバック:
+  // 開いているメインサイト結果ページ自身のHTMLを /save_race に送る
+  // (サーバー側パーサーは RaceTable01 も解釈できる)
+  async function saveResultRacePageMain(raceId) {
+    const race = extractRaceFromMainDoc(document, raceId);
+    const html = document.documentElement.outerHTML;
+    return postRaceSnapshot(race, html, window.location.href);
+  }
+
   // 結果表から馬IDを収集（重複除去）
   function collectHorseIds(table) {
     const ids = [];
@@ -400,7 +470,17 @@
             status.textContent = "race_idが取得できませんでした";
             return;
           }
-          saveResult = await saveResultRacePageViaDb(raceId);
+          try {
+            saveResult = await saveResultRacePageViaDb(raceId);
+          } catch (dbError) {
+            // db.netkeiba.com は直近のレースをまだ載せていないことがある。
+            // その場合はメインサイトの結果表(RaceTable01)を直接保存する
+            console.warn(
+              "[race save] db版が使えないためメインページを保存:",
+              dbError,
+            );
+            saveResult = await saveResultRacePageMain(raceId);
+          }
         } else {
           saveResult = await saveResultRacePage(table);
         }
