@@ -236,11 +236,18 @@
     );
     const fieldMatch = data02Text.match(/(\d+)\s*頭/);
 
-    // レース日: kaisai_date リンク優先、なければ title の「YYYY年M月D日」
-    const kaisaiHref = doc
+    // レース日: アクティブな開催日タブの kaisai_date を優先する。
+    // ページ内には前後の日付タブのリンクも多数あるため、単に最初の
+    // リンクを取ると隣の日付を拾ってしまう。次に title の「YYYY年M月D日」。
+    const activeKaisaiHref = doc
+      .querySelector('.Active a[href*="kaisai_date="], dd.Active a[href*="kaisai_date="]')
+      ?.getAttribute("href");
+    const anyKaisaiHref = doc
       .querySelector('a[href*="kaisai_date="]')
       ?.getAttribute("href");
-    const kaisaiMatch = kaisaiHref?.match(/kaisai_date=(20\d{2})(\d{2})(\d{2})/);
+    const kaisaiMatch = (activeKaisaiHref || anyKaisaiHref)?.match(
+      /kaisai_date=(20\d{2})(\d{2})(\d{2})/,
+    );
     const titleMatch = (doc.title || "").match(
       /(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/,
     );
