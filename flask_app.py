@@ -508,6 +508,21 @@ def save_horse_for_race():
             if r.get('race_date') and r['race_date'] < shutuba_date
         ]
 
+        # saved_through_date は「HTMLに実在した最新レースの翌日」で記録する。
+        # shutuba_date(要求カットオフ)をそのまま記録すると、馬ページに
+        # まだ結果が載っていないレースまで網羅済み扱いになり、後で
+        # 馬ページが更新されてもスキップされて拾えなくなる。
+        through_date = None
+        covered_dates = [
+            r['race_date'] for r in filtered_race_data if r.get('race_date')
+        ]
+        if covered_dates:
+            latest_covered = parse_date(max(covered_dates))
+            if latest_covered:
+                through_date = (
+                    latest_covered + datetime.timedelta(days=1)
+                ).strftime('%Y/%m/%d')
+
         try:
             with get_analysis_connection() as analysis_conn:
                 # --- /save と同じ出走数比較ロジック ---
@@ -533,12 +548,13 @@ def save_horse_for_race():
                 # 出走数比較（ただし horse_html.db にまだHTMLがない場合は保存を継続する）
                 if not force and db_race_count >= race_count and html_exists:
                     print(f"⏩ [save_horse_for_race] {horse_id} スキップ (DB出走数:{db_race_count} >= HTML出走数:{race_count})", flush=True)
-                    # スキップ時も「shutuba_dateより前は網羅済み」を記録
-                    analysis_conn.execute('''
-                        UPDATE horse_data_hd
-                        SET saved_through_date = MAX(COALESCE(saved_through_date, ''), ?)
-                        WHERE horse_id = ?
-                    ''', (shutuba_date, horse_id))
+                    # スキップ時も実在する最新レースまでの網羅を記録
+                    if through_date:
+                        analysis_conn.execute('''
+                            UPDATE horse_data_hd
+                            SET saved_through_date = MAX(COALESCE(saved_through_date, ''), ?)
+                            WHERE horse_id = ?
+                        ''', (through_date, horse_id))
                     return jsonify({
                         'message': f'{horse_id} skipped (db={db_race_count} >= html={race_count})',
                         'skipped': True,
@@ -624,12 +640,13 @@ def save_horse_for_race():
                     except Exception:
                         continue
 
-                # 保存成功時も「shutuba_dateより前は網羅済み」を記録
-                analysis_conn.execute('''
-                    UPDATE horse_data_hd
-                    SET saved_through_date = MAX(COALESCE(saved_through_date, ''), ?)
-                    WHERE horse_id = ?
-                ''', (shutuba_date, horse_id))
+                # 保存成功時は実在する最新レースの翌日までを網羅済みとして記録
+                if through_date:
+                    analysis_conn.execute('''
+                        UPDATE horse_data_hd
+                        SET saved_through_date = MAX(COALESCE(saved_through_date, ''), ?)
+                        WHERE horse_id = ?
+                    ''', (through_date, horse_id))
 
         except sqlite3.Error as e:
             app.logger.exception('save_horse_for_race: DB error for %s', horse_id)
