@@ -543,42 +543,6 @@
     return Promise.resolve();
   };
 
-  const funcBaba = function (html, a, index) {
-    babakaiseki(html, a, index);
-  };
-
-  const funcRota = function (html, a, index) {
-    rotation(html, a, index);
-  };
-
-  const funcUchi = function (html, a, index) {
-    uchimawari(html, index);
-  };
-
-  const funcBikou = function (html, a, index) {
-    bikou(html, index);
-  };
-
-  function rota() {
-    kaiseki(funcRota, false);
-  }
-
-  function kettou() {
-    kaiseki(kettouFunc, false);
-  }
-
-  function baba() {
-    kaiseki(funcBaba, false);
-  }
-
-  function uchi() {
-    kaiseki(funcUchi, false);
-  }
-
-  function biko() {
-    kaiseki(funcBikou, false);
-  }
-
   function initPage() {
     //ボタン追加
     addButton();
@@ -707,22 +671,22 @@
       kaiseki(funcKaiseki);
     });
     $("#baba").on("click", function () {
-      baba();
+      kaiseki(babakaiseki, false);
     });
     $("#tekisei").on("click", function () {
       kaiseki(funcTekisei, false);
     });
     $("#kettou").on("click", function () {
-      kettou();
+      kaiseki(kettouFunc, false);
     });
     $("#rota").on("click", function () {
-      rota();
+      kaiseki(rotation, false);
     });
     $("#uchi").on("click", function () {
-      uchi();
+      kaiseki(uchimawari, false);
     });
     $("#bikou").on("click", function () {
-      biko();
+      kaiseki(bikou, false);
     });
 
     //血統初期値
@@ -739,6 +703,10 @@
     $("#danzig").on("click", function () {
       danzig();
     });
+  }
+
+  function kettou() {
+    kaiseki(kettouFunc, false);
   }
 
   function bold() {
@@ -883,7 +851,7 @@
     addSeiseki($("#babaTd" + index), seisekiVal);
   }
 
-  function uchimawari(html, index) {
+  function uchimawari(html, a, index) {
     const data = parseRaceData(html);
 
     if (data.length == 0) {
@@ -906,7 +874,7 @@
     addSeiseki($("#corseTd" + index), seisekiVal);
   }
 
-  function bikou(html, index) {
+  function bikou(html, a, index) {
     const data = parseRaceData(html);
     if (data.length == 0) {
       return false;
