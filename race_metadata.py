@@ -57,13 +57,19 @@ def get_last_3f_rank(cell):
     return 4
 
 
-def get_last_3f_column_index(race_table):
-    """Locate the last-3F column using the table header."""
+def get_column_index_by_header(race_table, label):
+    """Locate a body-column index by its header label text."""
     header_row = race_table.find('tr')
     if header_row is None:
         return None
 
+    normalized_label = label.replace(' ', '')
     for index, cell in enumerate(header_row.find_all(['th', 'td'])):
-        if '上り' in cell.get_text(' ', strip=True):
+        if normalized_label in cell.get_text(' ', strip=True).replace(' ', ''):
             return index
     return None
+
+
+def get_last_3f_column_index(race_table):
+    """Locate the last-3F column using the table header."""
+    return get_column_index_by_header(race_table, '上り')

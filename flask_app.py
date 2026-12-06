@@ -20,6 +20,7 @@ from feature_engineering import (
     parse_date,
 )
 from race_metadata import (
+    get_column_index_by_header,
     get_last_3f_column_index,
     get_last_3f_rank,
     get_race_rank,
@@ -244,6 +245,9 @@ def parse_horse_html(html, horse_id):
     race_table = soup.find('table', class_='db_h_race_results')
     if race_table:
         last_3f_column_index = get_last_3f_column_index(race_table)
+        passing_column_index = get_column_index_by_header(race_table, '通過')
+        pace_column_index = get_column_index_by_header(race_table, 'ペース')
+        horse_weight_column_index = get_column_index_by_header(race_table, '馬体重')
         rows = race_table.find_all('tr')[1:]  # ヘッダーを除外
         for row in rows:
             cols = row.find_all('td')
@@ -352,10 +356,12 @@ def parse_horse_html(html, horse_id):
                 race_info['margin'] = float(margin_text) if margin_text and margin_text.replace('.', '').replace('-', '').isdigit() else None
 
                 # 通過
-                race_info['passing_order'] = cols[25].text.strip()
+                if passing_column_index is not None and passing_column_index < len(cols):
+                    race_info['passing_order'] = cols[passing_column_index].text.strip()
 
                 # ペース
-                race_info['pace'] = cols[26].text.strip()
+                if pace_column_index is not None and pace_column_index < len(cols):
+                    race_info['pace'] = cols[pace_column_index].text.strip()
 
                 # 上り3F
                 if last_3f_column_index is not None and last_3f_column_index < len(cols):
@@ -364,7 +370,9 @@ def parse_horse_html(html, horse_id):
                     race_info['last_3f_rank'] = get_last_3f_rank(last_3f_cell)
 
                 # 馬体重（カッコを除去）
-                weight_text = cols[28].text.strip()
+                weight_text = ''
+                if horse_weight_column_index is not None and horse_weight_column_index < len(cols):
+                    weight_text = cols[horse_weight_column_index].text.strip()
                 if weight_text:
                     # 498(0) → 498、498(+14) → 498
                     weight_text = weight_text.split('(')[0].split('+')[0]
