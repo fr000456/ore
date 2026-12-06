@@ -7,6 +7,7 @@
 // @grant        GM.xmlHttpRequest
 // @connect      localhost
 // @connect      127.0.0.1
+// @connect      db.netkeiba.com
 // @require      https://code.jquery.com/jquery-3.6.0.min.js
 // @require      https://raw.githubusercontent.com/fr000456/ore/main/const.js?v=1
 // @require      https://raw.githubusercontent.com/fr000456/ore/main/common.js?v=8
@@ -53,27 +54,6 @@
     return isMainResultPage() ? "table.RaceTable01" : "table.race_table_01";
   }
 
-  // race.netkeiba.com の結果ページからレース日付を取得（'YYYY/MM/DD'）
-  // 上部タブのアクティブな開催日リンク（kaisai_date=YYYYMMDD）を優先し、
-  // 見つからなければ本文中の「YYYY年M月D日」表記にフォールバックする
-  function getMainResultRaceDate() {
-    const activeLink = document.querySelector(
-      'dd.Active a[href*="kaisai_date="], .Active a[href*="kaisai_date="]',
-    );
-    const kaisaiMatch = activeLink?.getAttribute("href")?.match(
-      /kaisai_date=(20\d{2})(\d{2})(\d{2})/,
-    );
-    if (kaisaiMatch) {
-      return `${kaisaiMatch[1]}/${kaisaiMatch[2]}/${kaisaiMatch[3]}`;
-    }
-
-    const m = document.body.textContent.match(
-      /(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/,
-    );
-    if (!m) return null;
-    return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
-  }
-
   function waitForResultTable(callback, timeout = 15000) {
     const startedAt = Date.now();
     const check = () => {
@@ -92,13 +72,29 @@
     check();
   }
 
-  async function saveResultRacePage(table) {
-    const raceId = window.location.pathname.match(/\/race\/(\d{12})\/?$/)?.[1];
-    if (!raceId || window.location.hostname !== "db.netkeiba.com") {
-      throw new Error("結果ページまたはレースIDが不正です。");
-    }
+  // GM.xmlHttpRequest でURLのテキストを取得（db版ページのHTML取得用）
+  function gmFetchText(url) {
+    return new Promise((resolve, reject) => {
+      GM.xmlHttpRequest({
+        method: "GET",
+        url,
+        timeout: 20000,
+        onload: (res) => {
+          if (res.status >= 200 && res.status < 300 && res.responseText) {
+            resolve(res.responseText);
+          } else {
+            reject(new Error(`HTTP ${res.status}: ${url}`));
+          }
+        },
+        onerror: () => reject(new Error(`通信エラー: ${url}`)),
+        ontimeout: () => reject(new Error(`タイムアウト: ${url}`)),
+      });
+    });
+  }
 
-    const intro = document.querySelector(".data_intro");
+  // db版ページのDOM（document または DOMParser結果）からレース情報を抽出
+  function extractRaceFromDoc(doc, raceId) {
+    const intro = doc.querySelector(".data_intro");
     const introText = intro?.textContent.replace(/\s+/g, " ").trim() || "";
     const dateMatch = introText.match(
       /(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/,
@@ -124,7 +120,8 @@
       ? { 稍重: "稍", 不良: "不" }[trackCondMatch[1]] || trackCondMatch[1]
       : null;
 
-    const race = {
+    const table = doc.querySelector("table.race_table_01");
+    return {
       race_id: raceId,
       race_date: `${dateMatch[1]}/${dateMatch[2].padStart(2, "0")}/${dateMatch[3].padStart(2, "0")}`,
       course: courseMatch[1],
@@ -132,12 +129,15 @@
       distance: Number(surfaceDistanceMatch[2]),
       race_class: getRaceClassValue(`${raceName || ""} ${introText}`),
       track_condition: trackCondition,
-      declared_field_size: Array.from(table.querySelectorAll("tr"))
-        .filter((row) => row.querySelector('a[href*="/horse/"]')).length,
+      declared_field_size: table
+        ? Array.from(table.querySelectorAll("tr"))
+            .filter((row) => row.querySelector('a[href*="/horse/"]')).length
+        : null,
       race_name: raceName,
     };
+  }
 
-    const html = document.documentElement.outerHTML;
+  async function postRaceSnapshot(race, html, sourceUrl) {
     const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(html),
@@ -145,8 +145,8 @@
     const hash = Array.from(new Uint8Array(digest))
       .map((byte) => byte.toString(16).padStart(2, "0"))
       .join("");
-    const snapshotId = `result-${raceId}-${hash}`;
-    const sentKey = `raceEntrySaved:result:${raceId}`;
+    const snapshotId = `result-${race.race_id}-${hash}`;
+    const sentKey = `raceEntrySaved:result:${race.race_id}`;
     if (hasSavedRaceSnapshot(sentKey, snapshotId)) {
       return { status: "already_saved", race };
     }
@@ -159,7 +159,7 @@
         data: JSON.stringify({
           race,
           page_type: "result",
-          source_url: window.location.href,
+          source_url: sourceUrl,
           html,
           snapshot_id: snapshotId,
         }),
@@ -182,7 +182,7 @@
       throw new Error("APIの成功応答を解析できません。");
     }
     if (
-      responseData.race_id !== raceId ||
+      responseData.race_id !== race.race_id ||
       responseData.page_type !== "result" ||
       responseData.snapshot_id !== snapshotId
     ) {
@@ -191,6 +191,29 @@
 
     markRaceSnapshotSaved(sentKey, snapshotId);
     return { status: "saved", race };
+  }
+
+  async function saveResultRacePage(table) {
+    const raceId = window.location.pathname.match(/\/race\/(\d{12})\/?$/)?.[1];
+    if (!raceId || window.location.hostname !== "db.netkeiba.com") {
+      throw new Error("結果ページまたはレースIDが不正です。");
+    }
+    const race = extractRaceFromDoc(document, raceId);
+    const html = document.documentElement.outerHTML;
+    return postRaceSnapshot(race, html, window.location.href);
+  }
+
+  // race.netkeiba.com の結果ページ用: サーバー側パーサーは db版
+  // (race_table_01) 専用なので、db版結果ページのHTMLを取得して /save_race に投げる
+  async function saveResultRacePageViaDb(raceId) {
+    const sourceUrl = `https://db.netkeiba.com/race/${raceId}/`;
+    const html = await gmFetchText(sourceUrl);
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    if (!doc.querySelector("table.race_table_01")) {
+      throw new Error("db版結果ページに結果表が見つかりません。");
+    }
+    const race = extractRaceFromDoc(doc, raceId);
+    return postRaceSnapshot(race, html, sourceUrl);
   }
 
   // 結果表から馬IDを収集（重複除去）
@@ -365,33 +388,22 @@
       button.disabled = true;
       status.textContent = "保存中...";
       try {
-        // race.netkeiba.com 版: レーススナップショット保存は db 版ページ専用。
-        // ここでは出走馬の馬データ一括保存のみ行う。
+        // レーススナップショット＋結果表の保存。db版は自ページのHTML、
+        // race.netkeiba.com 版は裏でdb版ページのHTMLを取得して送る
+        // （サーバー側パーサーは race_table_01 専用のため）
+        let saveResult;
         if (isMainResultPage()) {
-          const raceDate = getMainResultRaceDate();
-          if (!raceDate) {
-            status.textContent = "レース日が取得できませんでした";
-            return;
-          }
-          const horseIds = collectHorseIds(table);
-          if (horseIds.length === 0) {
-            status.textContent = "出走馬IDが見つかりません";
-            return;
-          }
-          status.textContent = `${horseIds.length}頭の馬データを保存中...`;
-          // スキップ判定は翌日基準: saved_through_date=レース日(当日より前まで
-          // 網羅)の馬をスキップすると、今回のレース結果が horse_data_dtl に
-          // 入らないため
-          await saveAllHorsesForRace(
-            horseIds,
-            nextDay(raceDate),
-            status,
-            nextDay(raceDate),
+          const raceId = new URLSearchParams(window.location.search).get(
+            "race_id",
           );
-          return;
+          if (!raceId || !/^\d{12}$/.test(raceId)) {
+            status.textContent = "race_idが取得できませんでした";
+            return;
+          }
+          saveResult = await saveResultRacePageViaDb(raceId);
+        } else {
+          saveResult = await saveResultRacePage(table);
         }
-
-        const saveResult = await saveResultRacePage(table);
         status.textContent = saveResult.status === "already_saved"
           ? "保存成功（同一内容は保存済み） / 馬データ取得準備中..."
           : "保存成功 / 馬データ取得準備中...";
