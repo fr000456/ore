@@ -1,6 +1,7 @@
 // ==UserScript==
 // @name         result
 // @match        https://db.netkeiba.com/race/*
+// @match        https://race.netkeiba.com/race/result.html*
 // @exclude      https://db.netkeiba.com/race/list.html*
 // @run-at       document-idle
 // @grant        GM.xmlHttpRequest
@@ -40,10 +41,43 @@
     }
   }
 
+  // race.netkeiba.com/race/result.html ではテーブルクラスが RaceTable01
+  function isMainResultPage() {
+    return (
+      window.location.hostname === "race.netkeiba.com" &&
+      window.location.pathname.startsWith("/race/result")
+    );
+  }
+
+  function getResultTableSelector() {
+    return isMainResultPage() ? "table.RaceTable01" : "table.race_table_01";
+  }
+
+  // race.netkeiba.com の結果ページからレース日付を取得（'YYYY/MM/DD'）
+  // 上部タブのアクティブな開催日リンク（kaisai_date=YYYYMMDD）を優先し、
+  // 見つからなければ本文中の「YYYY年M月D日」表記にフォールバックする
+  function getMainResultRaceDate() {
+    const activeLink = document.querySelector(
+      'dd.Active a[href*="kaisai_date="], .Active a[href*="kaisai_date="]',
+    );
+    const kaisaiMatch = activeLink?.getAttribute("href")?.match(
+      /kaisai_date=(20\d{2})(\d{2})(\d{2})/,
+    );
+    if (kaisaiMatch) {
+      return `${kaisaiMatch[1]}/${kaisaiMatch[2]}/${kaisaiMatch[3]}`;
+    }
+
+    const m = document.body.textContent.match(
+      /(20\d{2})年\s*(\d{1,2})月\s*(\d{1,2})日/,
+    );
+    if (!m) return null;
+    return `${m[1]}/${m[2].padStart(2, "0")}/${m[3].padStart(2, "0")}`;
+  }
+
   function waitForResultTable(callback, timeout = 15000) {
     const startedAt = Date.now();
     const check = () => {
-      const table = document.querySelector("table.race_table_01");
+      const table = document.querySelector(getResultTableSelector());
       const horseRows = table?.querySelectorAll('a[href*="/horse/"]').length || 0;
       if (horseRows > 0) {
         callback(table);
@@ -331,6 +365,32 @@
       button.disabled = true;
       status.textContent = "保存中...";
       try {
+        // race.netkeiba.com 版: レーススナップショット保存は db 版ページ専用。
+        // ここでは出走馬の馬データ一括保存のみ行う。
+        if (isMainResultPage()) {
+          const raceDate = getMainResultRaceDate();
+          if (!raceDate) {
+            status.textContent = "レース日が取得できませんでした";
+            return;
+          }
+          const horseIds = collectHorseIds(table);
+          if (horseIds.length === 0) {
+            status.textContent = "出走馬IDが見つかりません";
+            return;
+          }
+          status.textContent = `${horseIds.length}頭の馬データを保存中...`;
+          // スキップ判定は翌日基準: saved_through_date=レース日(当日より前まで
+          // 網羅)の馬をスキップすると、今回のレース結果が horse_data_dtl に
+          // 入らないため
+          await saveAllHorsesForRace(
+            horseIds,
+            nextDay(raceDate),
+            status,
+            nextDay(raceDate),
+          );
+          return;
+        }
+
         const saveResult = await saveResultRacePage(table);
         status.textContent = saveResult.status === "already_saved"
           ? "保存成功（同一内容は保存済み） / 馬データ取得準備中..."
@@ -339,8 +399,9 @@
         // 出走馬の馬詳細（プロフィール＋過去走）を kaiseki.js と同じ
         // iframe描画待ちロジックで保存。カットオフはレース翌日とし、
         // 今回のレース結果も horse_data_dtl に含める。
-        // スキップ判定はレース日で行う（当日結果は save_race_page で
-        // 保存済みなので、出走表側で保存済みの馬はiframe取得も不要）。
+        // スキップ判定も翌日基準にする: 出馬表保存時の saved_through_date は
+        // レース日で記録されるため、当日基準だと当日結果未保存の馬まで
+        // スキップされてしまう。
         const horseIds = collectHorseIds(table);
         if (horseIds.length === 0) {
           status.textContent += "（出走馬IDが見つかりません）";
@@ -349,7 +410,7 @@
             horseIds,
             nextDay(saveResult.race.race_date),
             status,
-            saveResult.race.race_date,
+            nextDay(saveResult.race.race_date),
           );
         }
       } catch (error) {

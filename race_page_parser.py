@@ -132,26 +132,66 @@ def _result_entries(soup):
 
     track_cond = _extract_track_condition(soup)
 
+    # ヘッダー行から列indexを特定する。
+    # 「その後」列やタイム指数列(通常/マスター)の展開状態で列位置が
+    # 変わるため、固定indexではなくヘッダー文字列で対応付ける。
+    col_index = {}
+    for tr in table.select("tr"):
+        header_cells = tr.find_all(["th", "td"], recursive=False)
+        header_texts = [_text(c).replace(" ", "") for c in header_cells]
+        if "馬番" in header_texts and "着順" in header_texts:
+            for label in (
+                "着順", "枠番", "馬番", "馬名", "斤量", "騎手",
+                "タイム", "着差", "通過", "上り", "人気", "馬体重",
+            ):
+                if label in header_texts:
+                    col_index[label] = header_texts.index(label)
+            break
+
+    # ヘッダーが取れない場合のフォールバック。
+    # 旧レイアウト(「その後」・タイム指数列なし)と現行レイアウトで
+    # 列位置が異なるため、行のセル数で判定する。
+    max_cells = max(
+        (len(r.find_all(["td", "th"], recursive=False)) for r in table.select("tr")),
+        default=0,
+    )
+    if max_cells >= 18:
+        fallback_index = {
+            "着順": 0, "枠番": 1, "馬番": 2, "馬名": 3, "斤量": 6,
+            "騎手": 7, "タイム": 8, "着差": 9, "通過": 15, "上り": 16,
+            "人気": 18, "馬体重": 19,
+        }
+    else:
+        fallback_index = {
+            "着順": 0, "枠番": 1, "馬番": 2, "馬名": 3, "斤量": 5,
+            "騎手": 6, "タイム": 7, "着差": 8, "通過": 10, "上り": 11,
+            "人気": 13, "馬体重": 14,
+        }
+
+    def cell_at(cells, label):
+        idx = col_index.get(label, fallback_index.get(label))
+        if idx is None or idx >= len(cells):
+            return None
+        return cells[idx]
+
+    def cell_text(cells, label):
+        cell = cell_at(cells, label)
+        return _text(cell) if cell is not None else ""
+
     entries = []
     for row in table.select("tr"):
         horse_link, horse_id = _horse_link(row)
         cells = row.find_all(["td", "th"], recursive=False)
         if len(cells) < 4:
             continue
-        horse_number = _integer(_text(cells[2]))
+        horse_number = _integer(cell_text(cells, "馬番"))
         if horse_number is None:
             continue
-        horse_name = _text(horse_link) or _text(cells[3])
+        horse_name = _text(horse_link) or cell_text(cells, "馬名")
         if not horse_name:
             continue
-        weight_value = _text(cells[5]) if len(cells) > 5 else ""
-        jockey_value = _text(cells[6]) if len(cells) > 6 else ""
 
-        finish_time = _text(cells[7]) if len(cells) > 7 else None
-        margin_val = _margin(_text(cells[8])) if len(cells) > 8 else None
-        passing_order = _text(cells[10]) if len(cells) > 10 else None
-
-        last_3f_cell = cells[11] if len(cells) > 11 else None
+        last_3f_cell = cell_at(cells, "上り")
         last_3f = _weight(_text(last_3f_cell)) if last_3f_cell else None
         last_3f_rank = None
         if last_3f_cell:
@@ -161,20 +201,20 @@ def _result_entries(soup):
             except Exception:
                 pass
 
-        popularity = _integer(_text(cells[13])) if len(cells) > 13 else None
-        horse_weight = _horse_weight(_text(cells[14])) if len(cells) > 14 else None
+        popularity = _integer(cell_text(cells, "人気"))
+        horse_weight = _horse_weight(cell_text(cells, "馬体重"))
 
         entries.append({
             "horse_number": horse_number,
             "horse_id": horse_id,
             "horse_name": horse_name,
-            "gate": _integer(_text(cells[1])),
-            "jockey": jockey_value or None,
-            "carried_weight": _weight(weight_value),
-            "finish_position": _integer(_text(cells[0])),
-            "finish_time": finish_time or None,
-            "margin": margin_val,
-            "passing_order": passing_order or None,
+            "gate": _integer(cell_text(cells, "枠番")),
+            "jockey": cell_text(cells, "騎手") or None,
+            "carried_weight": _weight(cell_text(cells, "斤量")),
+            "finish_position": _integer(cell_text(cells, "着順")),
+            "finish_time": cell_text(cells, "タイム") or None,
+            "margin": _margin(cell_text(cells, "着差")),
+            "passing_order": cell_text(cells, "通過") or None,
             "last_3f": last_3f,
             "last_3f_rank": last_3f_rank,
             "popularity": popularity,

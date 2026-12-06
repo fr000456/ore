@@ -757,6 +757,23 @@ def save_html():
                                 except Exception as e:
                                     continue
 
+                        # /save は全過去走を保存するため、保存済み最新レースの
+                        # 翌日を saved_through_date に記録してスキップ判定を正しくする
+                        latest_dates = [
+                            r['race_date'] for r in race_data if r.get('race_date')
+                        ]
+                        if latest_dates:
+                            latest = parse_date(max(latest_dates))
+                            if latest:
+                                through = (
+                                    latest + datetime.timedelta(days=1)
+                                ).strftime('%Y/%m/%d')
+                                analysis_conn.execute('''
+                                    UPDATE horse_data_hd
+                                    SET saved_through_date = MAX(COALESCE(saved_through_date, ''), ?)
+                                    WHERE horse_id = ?
+                                ''', (through, horse_id))
+
                 except Exception as e:
                     # Warning: analysis data save error: {e}
                     pass
