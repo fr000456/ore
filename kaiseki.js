@@ -1445,6 +1445,12 @@
     const courseWinlessRate = num(features.course_winless_top3_rate);
     if (courseWinlessRate !== null && courseWinlessRate >= 0.4)
       warn.push("コース未勝利のtop3常連");
+    if (features.promotion_2nd_prev_result_ignored === 1) {
+      const actualFinish = num(features.promotion_2nd_prev_actual_finish);
+      warn.push(
+        `昇級初戦${actualFinish !== null ? `(${actualFinish}着)` : ""}は評価から除外`
+      );
+    }
 
     return { good, warn };
   }
