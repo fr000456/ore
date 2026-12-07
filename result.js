@@ -81,7 +81,7 @@
       /(東京|中山|京都|阪神|新潟|中京|札幌|函館|福島|小倉)/,
     );
     const surfaceDistanceMatch = introText.match(
-      /(芝|ダ|障)[^0-9]{0,12}(\d+)\s*m/,
+      /(芝|ダート|ダ|障)[ 　・()（）左右内外]*?(\d+)\s*m/,
     );
     const raceName = intro?.querySelector("h1")?.textContent.trim() || null;
 
@@ -103,7 +103,9 @@
       race_id: raceId,
       race_date: `${dateMatch[1]}/${dateMatch[2].padStart(2, "0")}/${dateMatch[3].padStart(2, "0")}`,
       course: courseMatch[1],
-      surface: { 芝: "芝", ダ: "ダート", 障: "障害" }[surfaceDistanceMatch[1]],
+      surface: { 芝: "芝", ダ: "ダート", ダート: "ダート", 障: "障害" }[
+        surfaceDistanceMatch[1]
+      ],
       distance: Number(surfaceDistanceMatch[2]),
       race_class: getRaceClassValue(`${raceName || ""} ${introText}`),
       track_condition: trackCondition,
@@ -207,7 +209,7 @@
       "";
 
     const surfaceDistanceMatch = data01Text.match(
-      /(芝|ダ|障)[^0-9]{0,12}(\d+)\s*m/,
+      /(芝|ダート|ダ|障)[ 　・()（）左右内外]*?(\d+)\s*m/,
     );
     const courseMatch = data02Text.match(
       /(東京|中山|京都|阪神|新潟|中京|札幌|函館|福島|小倉)/,
@@ -253,7 +255,9 @@
       race_id: raceId,
       race_date: raceDate,
       course: courseMatch[1],
-      surface: { 芝: "芝", ダ: "ダート", 障: "障害" }[surfaceDistanceMatch[1]],
+      surface: { 芝: "芝", ダ: "ダート", ダート: "ダート", 障: "障害" }[
+        surfaceDistanceMatch[1]
+      ],
       distance: Number(surfaceDistanceMatch[2]),
       race_class: getRaceClassValue(`${raceName || ""} ${data02Text}`),
       track_condition: trackCondition,
