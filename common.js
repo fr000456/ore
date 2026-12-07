@@ -541,3 +541,188 @@ async function estimateIndexedDBSize(dbName, storeName) {
     getAllReq.onerror = () => reject(getAllReq.error);
   });
 }
+
+// --- レース保存まわりの共通処理（kaiseki.js / result.js 共用） ---
+
+// statusEl は jQuery オブジェクトでも DOM 要素でも受け付ける
+function setSaveStatus(statusEl, text) {
+  if (!statusEl) return;
+  if (typeof statusEl.text === "function") {
+    statusEl.text(text);
+  } else {
+    statusEl.textContent = text;
+  }
+}
+
+function hasSavedRaceSnapshot(key, snapshotId) {
+  try {
+    return localStorage.getItem(key) === snapshotId;
+  } catch (error) {
+    console.warn("[race save] 保存済み状態を確認できません。", error);
+    return false;
+  }
+}
+
+function markRaceSnapshotSaved(key, snapshotId) {
+  try {
+    localStorage.setItem(key, snapshotId);
+  } catch (error) {
+    console.warn("[race save] 保存済み状態を記録できません。", error);
+  }
+}
+
+function getRaceClassValue(text, gradeTypeClass = "") {
+  const gradeTypeMatch = gradeTypeClass.match(/\bIcon_GradeType([123])\b/);
+  if (gradeTypeMatch) {
+    return String({ 1: 9, 2: 8, 3: 7 }[gradeTypeMatch[1]]);
+  }
+  const matchedRaceRank = raceRank.find(([name]) => text.includes(name));
+  return matchedRaceRank ? String(matchedRaceRank[1]) : null;
+}
+
+/**
+ * 出走馬の馬ページを非表示iframeで順に開き、/save_horse_for_race 経由で
+ * horse_data_dtl を更新する。最大2頭並列、馬ごとに約1秒のインターバル。
+ *
+ * @param {string[]} horseIds 対象馬ID
+ * @param {string} cutoffDate iframeに渡す race_date（この日より前の過去走のみ保存）
+ * @param {jQuery|Element} statusEl 進捗表示先
+ * @param {string} [skipBeforeDate] この日付以降が保存済みならスキップ（省略時はcutoffDate）
+ */
+async function saveAllHorsesForRace(horseIds, cutoffDate, statusEl, skipBeforeDate) {
+  const results = { saved: 0, skipped: 0, failed: [], skippedDetails: [] };
+  const CONCURRENCY = 2;
+  const total = horseIds.length;
+  const skipBefore = skipBeforeDate || cutoffDate;
+
+  const iframes = [];
+  for (let s = 0; s < CONCURRENCY; s++) {
+    const f = document.createElement("iframe");
+    f.style.position = "fixed";
+    f.style.width = "1px";
+    f.style.height = "1px";
+    f.style.left = "-9999px";
+    f.style.top = "-9999px";
+    f.style.visibility = "hidden";
+    document.body.appendChild(f);
+    iframes.push(f);
+  }
+
+  let nextIndex = 0;
+  let doneCount = 0;
+
+  async function processOne(iframe, horseId) {
+    // DB事前チェック: skipBefore 以前の過去走が保存済みならnetkeibaにアクセスせずスキップ
+    try {
+      const statusRes = await fetch(
+        `http://localhost:5000/horse_save_status/${horseId}?before=${encodeURIComponent(skipBefore)}`,
+      );
+      if (statusRes.ok) {
+        const status = await statusRes.json();
+        if (status.skip) {
+          results.skipped++;
+          results.skippedDetails.push(
+            `${horseId} (saved_through:${status.saved_through_date} >= before:${skipBefore})`,
+          );
+          console.log(
+            `[horse save] ${horseId} 既存スキップ: 登録済み日付=${status.saved_through_date}, 今回日付=${skipBefore}`,
+          );
+          setSaveStatus(
+            statusEl,
+            `[${doneCount}/${total}頭] 既存データのためスキップ (${horseId})`,
+          );
+          return false;
+        }
+      }
+    } catch (e) {
+      console.warn(
+        `[horse save] ${horseId} ステータス取得失敗、通常保存にフォールバック:`,
+        e,
+      );
+    }
+
+    setSaveStatus(statusEl, `[${doneCount}/${total}頭] 馬データ描画・保存中... (${horseId})`);
+
+    try {
+      const result = await new Promise((resolve) => {
+        let resolved = false;
+
+        const onMessage = (event) => {
+          if (
+            event.data?.type === "horse_saved_from_iframe" &&
+            event.data.horseId === horseId
+          ) {
+            window.removeEventListener("message", onMessage);
+            resolved = true;
+            resolve(event.data);
+          }
+        };
+        window.addEventListener("message", onMessage);
+
+        setTimeout(() => {
+          if (!resolved) {
+            window.removeEventListener("message", onMessage);
+            resolve({
+              success: false,
+              error: "タイムアウト（描画が完了しませんでした）",
+            });
+          }
+        }, 12000);
+
+        iframe.src = `https://db.netkeiba.com/horse/${horseId}/?from_shutuba=1&race_date=${encodeURIComponent(cutoffDate)}`;
+      });
+
+      console.log(`[horse save iframe] ${horseId}:`, result);
+
+      if (!result.success) {
+        results.failed.push({ horseId, reason: result.error });
+      } else if (result.result?.skipped) {
+        results.skipped++;
+        results.skippedDetails.push(`${horseId} (DB:${result.result.db_race_count} >= HTML:${result.result.html_race_count})`);
+      } else {
+        results.saved++;
+      }
+    } catch (error) {
+      console.error(`[horse save] ${horseId} 失敗:`, error);
+      results.failed.push({ horseId, reason: error.message });
+    }
+    return true;
+  }
+
+  async function worker(iframe) {
+    while (nextIndex < horseIds.length) {
+      const horseId = horseIds[nextIndex++];
+      const didFetch = await processOne(iframe, horseId);
+      doneCount++;
+      if (didFetch && nextIndex < horseIds.length) {
+        setSaveStatus(statusEl, `[${doneCount}/${total}頭] 待機中...`);
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    }
+  }
+
+  await Promise.all(iframes.map((f) => worker(f)));
+
+  iframes.forEach((f) => {
+    if (f && f.parentNode) {
+      f.parentNode.removeChild(f);
+    }
+  });
+
+  // 保存完了後、horseHtmlCache を破棄して最新DBデータを読めるようにする
+  if (typeof horseHtmlCache !== "undefined") {
+    horseIds.forEach((id) => delete horseHtmlCache[id]);
+  }
+
+  let summary = `馬データ: 更新${results.saved}頭 / スキップ${results.skipped}頭`;
+  if (results.skippedDetails.length > 0) {
+    console.log("[horse save] スキップ内訳:", results.skippedDetails);
+  }
+  if (results.failed.length > 0) {
+    summary += ` / 失敗${results.failed.length}頭`;
+    console.warn("[horse save] 失敗した馬:", results.failed);
+  }
+  setSaveStatus(statusEl, summary);
+
+  return results;
+}
