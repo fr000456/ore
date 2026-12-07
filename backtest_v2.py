@@ -122,6 +122,26 @@ def _compute_target_features(target_race, race_weights=None):
     target_features = []
     horse_ids = []
     seen = set()
+
+    # 同一レース名バイアス用: race_idからrace_masterの名前を引く
+    target_race_name = target_race.get('race_name')
+    race_id_for_name = target_race.get('race_id')
+    if not target_race_name and race_id_for_name:
+        try:
+            from features.common import get_connection as get_analysis_connection
+            name_conn = get_analysis_connection()
+            try:
+                row = name_conn.execute(
+                    'SELECT race_name FROM race_master WHERE race_id = ?',
+                    (str(race_id_for_name),),
+                ).fetchone()
+            finally:
+                name_conn.close()
+            if row:
+                target_race_name = row[0]
+        except Exception:
+            pass
+
     for horse in horses:
         horse_id = str(horse.get('horse_id'))
         if not horse_id or horse_id in seen:
@@ -140,6 +160,7 @@ def _compute_target_features(target_race, race_weights=None):
             target_field_size=field_size,
             target_horse_weight=(race_weights or {}).get(horse_id),
             field_gates=field_gates,
+            target_race_name=target_race_name,
         )
         target_features.append(features)
         horse_ids.append(horse_id)
@@ -173,6 +194,8 @@ def backtest_race_v2(race_id, target_race=None):
         target_race = get_target_race_from_database(str(race_id))
     if target_race is None:
         raise ValueError(f'Race {race_id} not found in database')
+    target_race = dict(target_race)
+    target_race.setdefault('race_id', str(race_id))
 
     target_date, race_class, target_features, horse_ids = (
         _compute_target_features(target_race, _get_race_weights(race_id))

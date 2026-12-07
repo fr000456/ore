@@ -166,4 +166,5 @@ class FeatureContext:
     target_gate: int | None
     target_field_size: int | None
     target_gate_date: str | None = field(default=None)
+    target_race_name: str | None = field(default=None)
     extra: dict = field(default_factory=dict)

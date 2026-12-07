@@ -14,10 +14,12 @@ from features import (
     class_context,
     gates,
     last3f_field,
+    race_name_bias,
     race_detail,
     recent_form,
     special_conditions,
     style,
+    top3_context,
 )
 from features.common import (
     FeatureContext,
@@ -338,6 +340,7 @@ def calculate_horse_features(
     target_field_size=None,
     target_horse_weight=None,
     field_gates=None,
+    target_race_name=None,
     _allow_promotion_second_result_ignoring=True,
 ):
     """
@@ -403,6 +406,7 @@ def calculate_horse_features(
         target_gate=target_gate,
         target_field_size=target_field_size,
         target_gate_date=target_gate_date,
+        target_race_name=target_race_name,
     )
     ctx.extra['target_horse_weight'] = target_horse_weight
     ctx.extra['field_gates'] = field_gates
@@ -424,6 +428,8 @@ def calculate_horse_features(
     aptitude.add_course_change_score(features, ctx)
     recent_form.add_last3f_features(features, ctx)
     last3f_field.add_last3f_field_features(features, ctx)
+    top3_context.add_top3_context_features(features, ctx)
+    race_name_bias.add_race_name_bias_features(features, ctx)
     race_detail.add_race_detail_features(features, ctx)
     special_conditions.init_promotion_ignore_features(features)
 
@@ -465,6 +471,7 @@ def calculate_horse_features(
             target_field_size=target_field_size,
             target_horse_weight=target_horse_weight,
             field_gates=field_gates,
+            target_race_name=target_race_name,
             _allow_promotion_second_result_ignoring=False,
         )
         for feature_name in (

@@ -1479,6 +1479,7 @@
               race_course: raceCourse,
               race_class: matchedRaceRank[1],
               race_id: raceId,
+              race_name: raceName,
               horse_gates: horseGates,
               horse_weights: horseWeights,
               field_size: horseIds.length,

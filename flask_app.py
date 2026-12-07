@@ -1957,6 +1957,25 @@ def predict_v2():
 
         from feature_engineering import calculate_horse_features, get_horse_race_history
 
+        # 同一レース名バイアス用にレース名を解決(race_master優先、リクエスト値をフォールバック)
+        target_race_name = data.get('race_name')
+        race_id_for_name = data.get('race_id')
+        if not target_race_name and race_id_for_name:
+            try:
+                from features.common import get_connection as get_analysis_connection
+                name_conn = get_analysis_connection()
+                try:
+                    row = name_conn.execute(
+                        'SELECT race_name FROM race_master WHERE race_id = ?',
+                        (str(race_id_for_name),),
+                    ).fetchone()
+                finally:
+                    name_conn.close()
+                if row:
+                    target_race_name = row[0]
+            except Exception:
+                pass
+
         predictions = []
         feature_entries = []
         for horse_index, horse_id in enumerate(horse_ids):
@@ -1974,6 +1993,7 @@ def predict_v2():
                     target_field_size=field_size,
                     target_horse_weight=parsed_horse_weights[horse_index],
                     field_gates=horse_gates,
+                    target_race_name=target_race_name,
                 )
                 feature_entries.append((str(horse_id), features, None))
             except Exception as e:
