@@ -1494,6 +1494,7 @@
           response.prediction_mode === "backtest" || isHistoricalRace
             ? "backtest"
             : "live",
+          response.division,
         );
         activeButton.val(forceBacktest ? "過去検証" : "AI予想");
       },
@@ -1507,7 +1508,31 @@
 
   let sortOrder = "desc"; // 'desc' = 降順, 'asc' = 昇順
 
-  function displayPredictions(predictions, horseLinks, predictionMode = "live") {
+  function displayPredictions(predictions, horseLinks, predictionMode = "live", division = null) {
+    // G1はtop3確率とwin確率のレース内順位ブレンドでソートする。
+    // ホールドアウト検証でtop3単独よりtop3捕捉率が高かったため。
+    const sortScoreMap = {};
+    if (division === "gi") {
+      const ranked3 = [...predictions]
+        .filter((p) => typeof p.probability_top3 === "number" && !p.excluded)
+        .sort((a, b) => (b.probability_top3 ?? 0) - (a.probability_top3 ?? 0));
+      const rankedW = [...predictions]
+        .filter((p) => typeof p.probability_win === "number" && !p.excluded)
+        .sort((a, b) => (b.probability_win ?? 0) - (a.probability_win ?? 0));
+      const rank3 = {};
+      const rankW = {};
+      ranked3.forEach((p, i) => (rank3[p.horse_id] = i + 1));
+      rankedW.forEach((p, i) => (rankW[p.horse_id] = i + 1));
+      predictions.forEach((p) => {
+        if (p.excluded || p.error) {
+          sortScoreMap[p.horse_id] = -1e9;
+        } else {
+          const r3 = rank3[p.horse_id] ?? ranked3.length;
+          const rw = rankW[p.horse_id] ?? rankedW.length;
+          sortScoreMap[p.horse_id] = -(r3 + rw);
+        }
+      });
+    }
     // ヘッダーに「俺指数」カラムを追加
     const table = $(".ShutubaTable");
     if (table.length > 0) {
@@ -1573,8 +1598,11 @@
               const row = $(this).closest("tr");
               // featuresを取得
               // 指数セルを追加
+              const sortValue = division === "gi"
+                ? (hasError || isExcluded ? -1e9 : (sortScoreMap[horseId] ?? 0))
+                : (hasError || isExcluded ? 0 : probability);
               row.append(
-                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}${patternMark}</td>`,
+                `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" data-sort="${sortValue}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}${patternMark}</td>`,
               );
             }
           });
@@ -1644,10 +1672,12 @@
 
     // 値でソート
     rows.sort(function (a, b) {
+      const cellA = $(a).find(".my-index-cell");
+      const cellB = $(b).find(".my-index-cell");
       const valA =
-        parseFloat($(a).find(".my-index-cell").attr("data-value")) || 0;
+        parseFloat(cellA.attr("data-sort") ?? cellA.attr("data-value")) || 0;
       const valB =
-        parseFloat($(b).find(".my-index-cell").attr("data-value")) || 0;
+        parseFloat(cellB.attr("data-sort") ?? cellB.attr("data-value")) || 0;
 
       if (sortOrder === "desc") {
         return valB - valA;
