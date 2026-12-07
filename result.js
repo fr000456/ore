@@ -10,7 +10,7 @@
 // @connect      db.netkeiba.com
 // @require      https://code.jquery.com/jquery-3.6.0.min.js
 // @require      https://raw.githubusercontent.com/fr000456/ore/main/const.js?v=1
-// @require      https://raw.githubusercontent.com/fr000456/ore/main/common.js?v=8
+// @require      https://raw.githubusercontent.com/fr000456/ore/main/common.js?v=9
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/result.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/result.js
 // @require      https://raw.githubusercontent.com/fr000456/ore/main/html.js?v=1
