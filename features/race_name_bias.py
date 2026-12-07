@@ -168,7 +168,11 @@ def add_race_name_bias_features(features, ctx):
 
     dominant, prev_style = _horse_style(ctx)
 
-    features['same_race_name_count'] = race_count if name_key else None
+    # 過去開催が無い(未知のレース名を含む)場合は欠損扱いにする。
+    # 0は学習データに存在しない値でLightGBMの分岐を誤らせるため。
+    features['same_race_name_count'] = (
+        race_count if name_key and race_count else None
+    )
     for style in STYLE_GROUPS:
         features[f'same_race_{style}_advantage'] = advantages.get(style)
     features['same_race_dominant_style_advantage'] = (

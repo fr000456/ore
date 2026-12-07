@@ -188,7 +188,7 @@ def main():
                 target_field_size=field_size,
                 target_horse_weight=entry.get('horse_weight'),
                 field_gates=[e.get('gate') for e in entries],
-                target_race_name=race_name_map.get(race_id),
+                target_race_name=race_name_map.get(str(race_id)),
             )
             race_entries.append((entry, features, finish))
         from features.field_compare import add_field_compare_features

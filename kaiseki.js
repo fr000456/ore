@@ -1431,7 +1431,8 @@
       return;
     }
 
-    const raceName = `${$(".RaceName").first().text().trim()} ${$("title").text().trim()}`;
+    // レース名は.RaceNameのみ使う(title連結は余計な文字列を含み正規化を壊す)
+    const raceName = $(".RaceName").first().text().trim();
     const gradeTypeClass =
       $(".RaceName .Icon_GradeType").first().attr("class") || "";
     const gradeTypeMatch = gradeTypeClass.match(/\bIcon_GradeType([123])\b/);

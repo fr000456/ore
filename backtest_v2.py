@@ -123,10 +123,10 @@ def _compute_target_features(target_race, race_weights=None):
     horse_ids = []
     seen = set()
 
-    # 同一レース名バイアス用: race_idからrace_masterの名前を引く
-    target_race_name = target_race.get('race_name')
+    # 同一レース名バイアス用: race_masterを優先し、無ければリクエスト値を使う
+    target_race_name = None
     race_id_for_name = target_race.get('race_id')
-    if not target_race_name and race_id_for_name:
+    if race_id_for_name:
         try:
             from features.common import get_connection as get_analysis_connection
             name_conn = get_analysis_connection()
@@ -141,6 +141,8 @@ def _compute_target_features(target_race, race_weights=None):
                 target_race_name = row[0]
         except Exception:
             pass
+    if not target_race_name:
+        target_race_name = target_race.get('race_name')
 
     for horse in horses:
         horse_id = str(horse.get('horse_id'))

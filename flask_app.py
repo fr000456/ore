@@ -1957,10 +1957,12 @@ def predict_v2():
 
         from feature_engineering import calculate_horse_features, get_horse_race_history
 
-        # 同一レース名バイアス用にレース名を解決(race_master優先、リクエスト値をフォールバック)
-        target_race_name = data.get('race_name')
+        # 同一レース名バイアス用にレース名を解決。
+        # race_master(race_id)を優先: ブラウザ送信のrace_nameは
+        # ページタイトル等を連結した文字列で正規化キーが壊れるため。
+        target_race_name = None
         race_id_for_name = data.get('race_id')
-        if not target_race_name and race_id_for_name:
+        if race_id_for_name:
             try:
                 from features.common import get_connection as get_analysis_connection
                 name_conn = get_analysis_connection()
@@ -1975,6 +1977,8 @@ def predict_v2():
                     target_race_name = row[0]
             except Exception:
                 pass
+        if not target_race_name:
+            target_race_name = data.get('race_name')
 
         predictions = []
         feature_entries = []
