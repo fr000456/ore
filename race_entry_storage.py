@@ -330,6 +330,7 @@ def save_race_page(
                         entry.get("horse_weight"),
                         race_values.get("race_class"),
                         entry.get("last_3f_rank"),
+                        entry.get("bikou"),
                     )
                     connection.execute(
                         """
@@ -338,8 +339,8 @@ def save_race_page(
                          field_size, gate, horse_number, popularity, finish_position,
                          jockey, carried_weight, surface, distance, track_condition,
                          finish_time, margin, passing_order, pace, last_3f, horse_weight,
-                         race_class, last_3f_rank)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         race_class, last_3f_rank, bikou)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(horse_id, race_id) DO UPDATE SET
                             race_date = excluded.race_date,
                             course = excluded.course,
@@ -360,7 +361,8 @@ def save_race_page(
                             last_3f = COALESCE(excluded.last_3f, horse_data_dtl.last_3f),
                             horse_weight = COALESCE(excluded.horse_weight, horse_data_dtl.horse_weight),
                             race_class = COALESCE(excluded.race_class, horse_data_dtl.race_class),
-                            last_3f_rank = COALESCE(excluded.last_3f_rank, horse_data_dtl.last_3f_rank)
+                            last_3f_rank = COALESCE(excluded.last_3f_rank, horse_data_dtl.last_3f_rank),
+                            bikou = COALESCE(excluded.bikou, horse_data_dtl.bikou)
                         """,
                         dtl_values,
                     )

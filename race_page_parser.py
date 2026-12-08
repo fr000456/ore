@@ -155,7 +155,19 @@ _RESULT_HEADER_ALIASES = {
     "後3F": "上り",
     "後3ハロン": "上り",
     "人気": "人気",
+    "備考": "備考",
 }
+
+
+_TRAINER_CELL_PATTERN = re.compile(r"^\[(東|西|中|栗|美|外)\]")
+
+
+def _bikou_text(cell):
+    """備考セルのテキストを返す。列ズレで調教師名([東]等)が入った場合はNone。"""
+    text = _text(cell) if cell is not None else ""
+    if not text or _TRAINER_CELL_PATTERN.match(text):
+        return None
+    return text
 
 
 def _result_entries(soup):
@@ -270,6 +282,7 @@ def _result_entries(soup):
             "popularity": popularity,
             "horse_weight": horse_weight,
             "track_condition": track_cond,
+            "bikou": _bikou_text(cell_at(cells, "備考")),
         })
 
     # メインサイト版は上り3Fセルに順位クラスが無く get_last_3f_rank が
