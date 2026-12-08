@@ -1538,16 +1538,49 @@
         }
       });
     }
-    // ヘッダーに「俺指数」カラムを追加
+
+    // 穴馬判定: 単勝オッズ10倍以上。オッズ未公開時はavg_popularity>=6で代替。
+    const oddsByHorse = {};
+    $(".HorseName").find("a").each(function () {
+      const href = $(this).attr("href") || "";
+      const m = href.match(/horse\/([A-Za-z0-9\-]+)/);
+      if (!m) return;
+      const oddsText = $(this)
+        .closest("tr")
+        .find("td.Txt_R.Popular")
+        .first()
+        .text()
+        .trim();
+      oddsByHorse[m[1]] = /^\d+(?:\.\d+)?$/.test(oddsText)
+        ? parseFloat(oddsText)
+        : null;
+    });
+    const isLongshot = (pred) => {
+      const odds = oddsByHorse[pred.horse_id];
+      if (odds !== null && odds !== undefined) return odds >= 10;
+      const ap = pred.features?.avg_popularity;
+      return typeof ap === "number" && ap >= 6;
+    };
+    const mainScore = (p) =>
+      division === "gi"
+        ? sortScoreMap[p.horse_id] ?? 0
+        : p.probability_top3 ?? p.probability ?? 0;
+    const longshotRank = {};
+    predictions
+      .filter((p) => !p.excluded && !p.error && isLongshot(p))
+      .sort((a, b) => mainScore(b) - mainScore(a))
+      .forEach((p, i) => (longshotRank[p.horse_id] = i + 1));
+
+    // ヘッダーに「俺指数」「穴指数」カラムを追加
     const table = $(".ShutubaTable");
     if (table.length > 0) {
       const headerRow = table.find("tr").first();
-      // ヘッダーにカラム追加（クリックでソート）
-      const indexHeader = `
-        <th class="my-index-header" style="cursor: pointer;">
+      const modeLabel = predictionMode === "backtest" ? "（過去検証）" : "";
+      const mkHeader = (cls, label) => `
+        <th class="${cls}" style="cursor: pointer;">
           <div class="tablesorter-header-inner">
             <div class="Inner_Shutuba">
-              <span class="HorseName">${predictionMode === "backtest" ? "俺指数（過去検証）" : "俺指数"}</span>
+              <span class="HorseName">${label}</span>
               <span class="sort_icon" style="display: block;">
                 <i class="fas fa-sort"></i>
               </span>
@@ -1555,11 +1588,14 @@
           </div>
         </th>
       `;
-      headerRow.append(indexHeader);
+      headerRow.append(mkHeader("my-index-header", `俺指数${modeLabel}`));
+      headerRow.append(mkHeader("ana-index-header", "穴指数"));
 
-      // ソート機能を追加
       headerRow.find(".my-index-header").on("click", function () {
-        sortTableByIndex(table);
+        sortTableByIndex(table, "main");
+      });
+      headerRow.find(".ana-index-header").on("click", function () {
+        sortTableByIndex(table, "ana");
       });
     }
 
@@ -1606,8 +1642,12 @@
               const sortValue = division === "gi"
                 ? (hasError || isExcluded ? -1e9 : (sortScoreMap[horseId] ?? 0))
                 : (hasError || isExcluded ? 0 : probability);
+              const anaRank = longshotRank[horseId];
               row.append(
                 `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" data-sort="${sortValue}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}${patternMark}</td>`,
+              );
+              row.append(
+                `<td class="ana-index-cell" data-ana-sort="${anaRank ? -anaRank : -1e9}" style="text-align: center; font-weight: bold; color: ${anaRank ? "#d2691e" : "#bbb"};"${anaRank ? ' title="穴馬内での指数順位"' : ""}>${anaRank ?? "―"}</td>`,
               );
             }
           });
@@ -1663,12 +1703,16 @@
     });
   }
 
-  function sortTableByIndex(table) {
+  function sortTableByIndex(table, mode = "main") {
     // ソート順を切り替え
     sortOrder = sortOrder === "desc" ? "asc" : "desc";
 
+    const isAna = mode === "ana";
+    const cellClass = isAna ? ".ana-index-cell" : ".my-index-cell";
+    const headerClass = isAna ? ".ana-index-header" : ".my-index-header";
+
     // アイコンを更新
-    const icon = table.find(".my-index-header .sort_icon i");
+    const icon = table.find(`${headerClass} .sort_icon i`);
     icon.removeClass("fa-sort fa-sort-down fa-sort-up");
     icon.addClass(sortOrder === "desc" ? "fa-sort-down" : "fa-sort-up");
 
@@ -1677,12 +1721,16 @@
 
     // 値でソート
     rows.sort(function (a, b) {
-      const cellA = $(a).find(".my-index-cell");
-      const cellB = $(b).find(".my-index-cell");
-      const valA =
-        parseFloat(cellA.attr("data-sort") ?? cellA.attr("data-value")) || 0;
-      const valB =
-        parseFloat(cellB.attr("data-sort") ?? cellB.attr("data-value")) || 0;
+      const cellA = $(a).find(cellClass);
+      const cellB = $(b).find(cellClass);
+      const rawA = isAna
+        ? cellA.attr("data-ana-sort")
+        : cellA.attr("data-sort") ?? cellA.attr("data-value");
+      const rawB = isAna
+        ? cellB.attr("data-ana-sort")
+        : cellB.attr("data-sort") ?? cellB.attr("data-value");
+      const valA = parseFloat(rawA) || 0;
+      const valB = parseFloat(rawB) || 0;
 
       if (sortOrder === "desc") {
         return valB - valA;
