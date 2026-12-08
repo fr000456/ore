@@ -1439,9 +1439,14 @@
     const gradeTypeRank = gradeTypeMatch
       ? { 1: 9, 2: 8, 3: 7 }[gradeTypeMatch[1]]
       : null;
+    // クラス判定はRaceData02(「２勝クラス」等の条件表記)を優先。
+    // .RaceNameは「志摩特別」のようにクラス表記を含まない。
+    // 全角数字は半角に正規化してからraceRankと照合する。
+    const classText = `${$(".RaceData02").first().text()} ${raceName} ${$("title").text()}`
+      .replace(/[０-９]/g, (d) => String.fromCharCode(d.charCodeAt(0) - 0xfee0));
     const matchedRaceRank = gradeTypeRank !== null
       ? [null, gradeTypeRank]
-      : raceRank.find(([name]) => raceName.includes(name));
+      : raceRank.find(([name]) => classText.includes(name));
     if (!matchedRaceRank) {
       alert("レースクラスを取得できませんでした");
       activeButton.val(forceBacktest ? "過去検証" : "AI予想");
