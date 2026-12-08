@@ -17,6 +17,7 @@ from features import (
     race_name_bias,
     race_detail,
     recent_form,
+    second_start,
     special_conditions,
     style,
     top3_context,
@@ -431,6 +432,7 @@ def calculate_horse_features(
     top3_context.add_top3_context_features(features, ctx)
     race_name_bias.add_race_name_bias_features(features, ctx)
     race_detail.add_race_detail_features(features, ctx)
+    second_start.add_second_start_features(features, ctx)
     special_conditions.init_promotion_ignore_features(features)
 
     if (

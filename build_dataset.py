@@ -115,6 +115,10 @@ def main():
     parser.add_argument('--min-horses', type=int, default=3)
     parser.add_argument('--limit-races', type=int, default=0,
                         help='process at most N races (for smoke tests)')
+    parser.add_argument('--surface', default=None,
+                        help="only build races on this surface (e.g. 'ダート')")
+    parser.add_argument('--division', default=None,
+                        help="only build races in this division (e.g. 'maiden')")
     args = parser.parse_args()
 
     conn = get_connection()
@@ -154,6 +158,12 @@ def main():
         division = division_of(race_class)
         if division is None:
             skipped['no_division'] += 1
+            continue
+        if args.division and division != args.division:
+            skipped['division_filter'] += 1
+            continue
+        if args.surface and surface != args.surface:
+            skipped['surface_filter'] += 1
             continue
 
         course_norm = normalize_course(course)

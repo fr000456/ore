@@ -12,7 +12,8 @@ feature_importance_by_condition.txt
 promotion_2nd_analysis.txt
 promotion_2nd_combinations.txt
 promotion_second_context.pkl
-dataset_v2*.pkl
+dataset_*.pkl
 model_v2_*.pkl
 model_v2_manifest.json
+model_ls_*.pkl
 *.zip
