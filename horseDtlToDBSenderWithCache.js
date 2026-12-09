@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.5
+// @version      3.6
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -56,12 +56,20 @@
     const wrapper = document.createElement("div");
 
     if (prof) wrapper.appendChild(prof.cloneNode(true));
-    if (results) wrapper.appendChild(results.cloneNode(true));
+    if (results) wrapper.appendChild(cloneRaceResults(results));
 
     const html = wrapper.innerHTML;
 
     console.log("🚀 送信開始");
     sendHtmlToServer(horseId, html);
+  }
+
+  function cloneRaceResults(results) {
+    const clone = results.cloneNode(true);
+    clone.querySelectorAll("[data-race-flags-warning]").forEach((warning) => {
+      warning.remove();
+    });
+    return clone;
   }
 
   function getVisibleTds(tr) {
@@ -149,7 +157,7 @@
       const match = url.pathname.match(/\/race\/([A-Za-z0-9]+)/);
       if (!match || seenRaceIds.has(match[1])) continue;
       seenRaceIds.add(match[1]);
-      raceLinks.push({ raceId: match[1], url: url.href });
+      raceLinks.push({ raceId: match[1], url: url.href, link });
     }
 
     return raceLinks;
@@ -224,26 +232,33 @@
       updated: raceFlags.length,
       failed,
       savedCount: result.saved_count,
+      raceLinks,
+      raceFlags,
     };
   }
 
-  function markRaceFlagsNeedRefresh() {
-    const sonogoButton = document.getElementById("sonogo");
-    if (!sonogoButton) return;
-
-    let warning = sonogoButton.parentElement.querySelector(
-      "[data-race-flags-warning]",
+  function markRaceFlagsNeedRefresh(raceLinks, raceFlags) {
+    const linksByRaceId = new Map(
+      raceLinks.map((race) => [race.raceId, race.link]),
     );
-    if (!warning) {
-      warning = document.createElement("span");
-      warning.textContent = " ⚠";
-      warning.style.color = "#d97706";
-      warning.style.marginLeft = "4px";
-      sonogoButton.insertAdjacentElement("afterend", warning);
+    for (const flags of raceFlags) {
+      const raceLink = linksByRaceId.get(flags.race_id);
+      if (!raceLink) continue;
+
+      const warningId = `raceFlagWarning-${flags.race_id}`;
+      let warning = document.getElementById(warningId);
+      if (!warning) {
+        warning = document.createElement("span");
+        warning.id = warningId;
+        warning.textContent = " ⚠";
+        warning.style.color = "#d97706";
+        warning.style.marginLeft = "4px";
+        raceLink.insertAdjacentElement("afterend", warning);
+      }
+      warning.setAttribute("data-race-flags-warning", "stale");
+      warning.title = "フラグを保存しました。画面上の印はまだ更新されていません";
+      warning.setAttribute("aria-label", warning.title);
     }
-    warning.setAttribute("data-race-flags-warning", "stale");
-    warning.title = "フラグを保存しました。画面上の印はまだ更新されていません";
-    warning.setAttribute("aria-label", warning.title);
   }
 
   function addForceButton() {
@@ -297,7 +312,7 @@
       const wrapper = document.createElement("div");
 
       if (prof) wrapper.appendChild(prof.cloneNode(true));
-      if (results) wrapper.appendChild(results.cloneNode(true));
+      if (results) wrapper.appendChild(cloneRaceResults(results));
 
       const ok = await sendHtmlToServer(horseId, wrapper.innerHTML, true);
 
@@ -308,7 +323,7 @@
       try {
         const result = await refreshRaceFlags(status);
         if (result.savedCount > 0) {
-          markRaceFlagsNeedRefresh();
+          markRaceFlagsNeedRefresh(result.raceLinks, result.raceFlags);
         }
 
         const hasFailures = !ok || result.failed > 0;
