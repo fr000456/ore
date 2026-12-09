@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.6
+// @version      1.7
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -72,7 +72,7 @@ function parseRaceFlags(html) {
     return null;
   }
 
-  var lapText = $raceHtml.find("#lap .race_lap_cell").first().text().trim();
+  var lapText = $raceHtml.find(".race_lap_cell").first().text().trim();
   var laps = lapText ? lapText.split("-").map(Number) : [];
   var accelerationLap = null;
   if (laps.length >= 3 && laps.every(Number.isFinite)) {
