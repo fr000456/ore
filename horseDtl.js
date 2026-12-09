@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.7
+// @version      1.8
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -65,28 +65,6 @@ function tataki(a, count) {
   return count;
 }
 
-function parseRaceFlags(html) {
-  var $raceHtml = $("<div>").html(html);
-  var $mainRaceData = $raceHtml.find("#hinba .mainrace_data");
-  if ($mainRaceData.length == 0) {
-    return null;
-  }
-
-  var lapText = $raceHtml.find(".race_lap_cell").first().text().trim();
-  var laps = lapText ? lapText.split("-").map(Number) : [];
-  var accelerationLap = null;
-  if (laps.length >= 3 && laps.every(Number.isFinite)) {
-    var last = laps.length - 1;
-    accelerationLap =
-      laps[last] < laps[last - 1] && laps[last - 1] <= laps[last - 2] ? 1 : 0;
-  }
-
-  return {
-    mares_only: $mainRaceData.find('p:contains("牝")').length > 0 ? 1 : 0,
-    acceleration_lap: accelerationLap,
-  };
-}
-
 function applyRaceFlags(flags, a, isFemale, isWinner) {
   setRaceFlagMark(a, hinTxt, hinCol, "mares_only", isFemale && flags.mares_only === 1);
   setRaceFlagMark(
@@ -130,22 +108,6 @@ async function loadRaceFlags(raceIds) {
   return flags;
 }
 
-async function saveRaceFlags(flags, forceUpdate = false) {
-  if (flags.length == 0) {
-    return 0;
-  }
-  var response = await fetch("http://localhost:5000/race_flags", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ race_flags: flags, force: forceUpdate }),
-  });
-  if (!response.ok) {
-    throw new Error("race_flags save failed: HTTP " + response.status);
-  }
-  var data = await response.json();
-  return data.saved_count;
-}
-
 function areRaceFlagsComplete(flags) {
   return (
     flags &&
@@ -154,13 +116,11 @@ function areRaceFlagsComplete(flags) {
   );
 }
 
-function updateRaceFlagWarning(raceLink, raceId, status) {
+function updateRaceFlagWarning(raceLink, raceId, unresolved) {
   var warningId = "raceFlagWarning-" + raceId;
   var warning = document.getElementById(warningId);
-  if (!status) {
-    if (warning && warning.getAttribute("data-race-flags-warning") === "unknown") {
-      warning.remove();
-    }
+  if (!unresolved) {
+    if (warning) warning.remove();
     return;
   }
 
@@ -172,32 +132,9 @@ function updateRaceFlagWarning(raceLink, raceId, status) {
     warning.style.marginLeft = "4px";
     raceLink.insertAdjacentElement("afterend", warning);
   }
-  warning.setAttribute("data-race-flags-warning", status);
+  warning.setAttribute("data-race-flags-warning", "unknown");
   warning.title = "レースフラグが未確定です";
   warning.setAttribute("aria-label", warning.title);
-}
-
-function setRaceFlagStatus(message) {
-  var status = document.getElementById("horseDtlStatus");
-  if (!status) {
-    status = document.createElement("div");
-    status.id = "horseDtlStatus";
-    status.setAttribute("role", "status");
-    status.setAttribute("aria-live", "polite");
-    status.style.position = "fixed";
-    status.style.top = "54px";
-    status.style.right = "10px";
-    status.style.zIndex = "99999";
-    status.style.maxWidth = "420px";
-    status.style.padding = "8px 12px";
-    status.style.background = "white";
-    status.style.color = "#333";
-    status.style.border = "1px solid #ccc";
-    status.style.borderRadius = "6px";
-    document.body.appendChild(status);
-  }
-  status.textContent = message;
-  status.style.display = message ? "block" : "none";
 }
 
 async function kaiseki() {
@@ -260,104 +197,20 @@ async function kaiseki() {
   try {
     cachedFlags = await loadRaceFlags(races.map((race) => race.raceId));
   } catch (error) {
-    console.error("レースフラグのDB読込に失敗しました。HTMLから確認します。", error);
+    console.error("レースフラグのDB読込に失敗しました。", error);
   }
 
-  var racesToFetch = races.filter(
-    (race) => !areRaceFlagsComplete(cachedFlags[race.raceId]),
-  );
-  var resolvedFlags = Object.assign({}, cachedFlags);
-  var completedRequests = 0;
-  var failedRequests = 0;
   races.forEach((race) => {
-    updateRaceFlagWarning(
-      race.a[0],
-      race.raceId,
-      areRaceFlagsComplete(cachedFlags[race.raceId]) ? null : "unknown",
-    );
-  });
-  if (racesToFetch.length > 0) {
-    setRaceFlagStatus(
-      "レースフラグAJAX取得中 0/" + racesToFetch.length + "件",
-    );
-  }
-
-  var updates = [];
-  await Promise.all(
-    races.map(async (race) => {
-      var flags = cachedFlags[race.raceId];
-      if (areRaceFlagsComplete(flags)) {
-        applyRaceFlags(flags, race.a, isFemale, race.isWinner);
-        return;
-      }
-
-      try {
-        var html = await ajax(race.horseUrl);
-        var parsedFlags = parseRaceFlags(html);
-        if (!parsedFlags) {
-          console.warn("レースフラグをHTMLから取得できませんでした:", race.raceId);
-          failedRequests++;
-        } else {
-          resolvedFlags[race.raceId] = parsedFlags;
-          applyRaceFlags(parsedFlags, race.a, isFemale, race.isWinner);
-          updates.push({ race_id: race.raceId, ...parsedFlags });
-        }
-      } catch (error) {
-        failedRequests++;
-        console.error("レースフラグのHTML取得に失敗しました:", race.raceId, error);
-      } finally {
-        completedRequests++;
-        setRaceFlagStatus(
-          "レースフラグAJAX取得中 " +
-            completedRequests +
-            "/" +
-            racesToFetch.length +
-            "件",
-        );
-      }
-    }),
-  );
-
-  var unresolvedCount = races.filter(
-    (race) => !areRaceFlagsComplete(resolvedFlags[race.raceId]),
-  ).length;
-  races.forEach((race) => {
-    updateRaceFlagWarning(
-      race.a[0],
-      race.raceId,
-      areRaceFlagsComplete(resolvedFlags[race.raceId]) ? null : "unknown",
-    );
-  });
-  if (updates.length > 0) {
-    setRaceFlagStatus("レースフラグをDBへ保存中 " + updates.length + "件...");
-  }
-
-  var savedCount = 0;
-  try {
-    savedCount = await saveRaceFlags(updates);
-  } catch (error) {
-    console.error("レースフラグのDB保存に失敗しました。", error);
-    if (racesToFetch.length > 0) {
-      setRaceFlagStatus("レースフラグDB保存失敗: " + error.message);
+    var flags = cachedFlags[race.raceId];
+    if (flags) {
+      applyRaceFlags(flags, race.a, isFemale, race.isWinner);
     }
-    return;
-  }
-
-  if (racesToFetch.length > 0) {
-    setRaceFlagStatus(
-      "レースフラグ取得完了: " +
-        completedRequests +
-        "/" +
-        racesToFetch.length +
-        "件・未確定" +
-        unresolvedCount +
-        "件・失敗" +
-        failedRequests +
-        "件・DB保存" +
-        savedCount +
-        "件",
+    updateRaceFlagWarning(
+      race.a[0],
+      race.raceId,
+      !areRaceFlagsComplete(flags),
     );
-  }
+  });
 }
 
 function paceReplace(paceArray) {

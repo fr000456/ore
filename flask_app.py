@@ -696,7 +696,10 @@ def save_html():
                     if not force and db_race_count >= race_count:
                         # Skip {horse_id}: DB {db_race_count} race_count {race_count}
                         pass
-                        return jsonify({'message': f'{horse_id} skipped (same race_count: {race_count})'}), 200
+                        return jsonify({
+                            'message': f'{horse_id} skipped (same race_count: {race_count})',
+                            'skipped': True,
+                        }), 200
 
                     conn.execute('''
                         INSERT OR REPLACE INTO horse_html (horse_id, html, saved_at, race_count)
@@ -795,7 +798,10 @@ def save_html():
                     # Warning: analysis data save error: {e}
                     pass
 
-                return jsonify({'message': f'{horse_id} saved (race_count: {race_count})'}), 200
+                return jsonify({
+                    'message': f'{horse_id} saved (race_count: {race_count})',
+                    'skipped': False,
+                }), 200
 
             except sqlite3.OperationalError as e:
                 if "locked" in str(e).lower():
