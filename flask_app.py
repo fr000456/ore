@@ -25,7 +25,7 @@ from race_metadata import (
     get_last_3f_rank,
     get_race_rank,
 )
-from race_entry_storage import save_race_page
+from race_entry_storage import RACE_ID_PATTERN, save_race_flags, save_race_page
 
 # 解析用DB
 ANALYSIS_DB = 'horse_analysis.db'
@@ -980,9 +980,7 @@ def horse_save_status(horse_id):
 @app.route('/race_entries/<race_id>', methods=['GET'])
 def race_entries(race_id):
     """指定レースの出走馬一覧を結果テーブル順（着順順、未確定は最後）で返す"""
-    try:
-        race_id_int = int(race_id)
-    except (TypeError, ValueError):
+    if RACE_ID_PATTERN.fullmatch(race_id) is None:
         return jsonify({'error': 'invalid race_id'}), 400
 
     conn = get_analysis_connection()
@@ -994,7 +992,7 @@ def race_entries(race_id):
             WHERE race_id = ?
             ORDER BY (finish_position IS NULL), finish_position, horse_number
             ''',
-            (race_id_int,),
+            (race_id,),
         ).fetchall()
         entries = [
             {
@@ -1010,6 +1008,72 @@ def race_entries(race_id):
         return jsonify({'error': str(e)}), 500
     finally:
         conn.close()
+
+
+@app.route('/race_flags', methods=['GET', 'POST'])
+def race_flags():
+    if request.method == 'GET':
+        race_ids = request.args.getlist('race_id')
+        if not race_ids or len(race_ids) > 100:
+            return jsonify({'error': 'provide between 1 and 100 race_id values'}), 400
+        if any(RACE_ID_PATTERN.fullmatch(race_id) is None for race_id in race_ids):
+            return jsonify({'error': 'invalid race_id'}), 400
+
+        race_ids = list(dict.fromkeys(race_ids))
+        connection = get_analysis_connection()
+        try:
+            placeholders = ','.join('?' for _ in race_ids)
+            rows = connection.execute(
+                f'''
+                SELECT race_id, mares_only, acceleration_lap
+                FROM race_master
+                WHERE race_id IN ({placeholders})
+                ''',
+                race_ids,
+            ).fetchall()
+            stored_flags = {
+                row[0]: {'mares_only': row[1], 'acceleration_lap': row[2]}
+                for row in rows
+            }
+            return jsonify({
+                'flags': {
+                    race_id: stored_flags.get(
+                        race_id,
+                        {'mares_only': None, 'acceleration_lap': None},
+                    )
+                    for race_id in race_ids
+                }
+            })
+        except sqlite3.Error as error:
+            app.logger.exception('Failed to read race flags')
+            return jsonify({'error': f'Database error: {error}'}), 500
+        finally:
+            connection.close()
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'JSON object body is required'}), 400
+    force_update = data.get('force', False)
+    if not isinstance(force_update, bool):
+        return jsonify({'error': 'force must be a boolean'}), 400
+
+    connection = get_analysis_connection()
+    try:
+        connection.execute('BEGIN IMMEDIATE')
+        saved_count = save_race_flags(
+            connection, data.get('race_flags'), force=force_update
+        )
+        connection.commit()
+        return jsonify({'saved_count': saved_count}), 200
+    except ValueError as error:
+        connection.rollback()
+        return jsonify({'error': str(error)}), 400
+    except sqlite3.Error as error:
+        connection.rollback()
+        app.logger.exception('Failed to save race flags')
+        return jsonify({'error': f'Database error: {error}'}), 500
+    finally:
+        connection.close()
 
 
 # モデルをグローバルにキャッシュ

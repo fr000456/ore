@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.0
+// @version      1.1
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -65,51 +65,92 @@ function tataki(a, count) {
   return count;
 }
 
-function hinba(html, a) {
-  if ($(".horse_title").find("p").text().indexOf("牝") == -1) {
-    return;
+function parseRaceFlags(html) {
+  var $raceHtml = $("<div>").html(html);
+  var $mainRaceData = $raceHtml.find("#hinba .mainrace_data");
+  if ($mainRaceData.length == 0) {
+    return null;
   }
-  if (
-    $("<div>")
-      .html(html)
-      .find("#hinba")
-      .find(".mainrace_data")
-      .find('p:contains("牝")').length == 0
-  ) {
-    return;
+
+  var lapText = $raceHtml.find("#lap .race_lap_cell").first().text().trim();
+  var laps = lapText ? lapText.split("-").map(Number) : [];
+  var accelerationLap = null;
+  if (laps.length >= 3 && laps.every(Number.isFinite)) {
+    var last = laps.length - 1;
+    accelerationLap =
+      laps[last] < laps[last - 1] && laps[last - 1] <= laps[last - 2] ? 1 : 0;
   }
-  addMark(a, hinTxt, hinCol);
+
+  return {
+    mares_only: $mainRaceData.find('p:contains("牝")').length > 0 ? 1 : 0,
+    acceleration_lap: accelerationLap,
+  };
 }
 
-function kasoku(html, a) {
-  if (
-    a
-      .closest("tr")
-      .find("td:eq(" + tyakuIndex + ")")
-      .text() != "1"
-  ) {
-    return;
-  }
-  var lapString;
-  if ($("<div>").html(html).find("#lap").html().length == 0) {
-    return;
-  }
-  lapString = $("<div>").html(html).find("#lap").html().split("-");
-
-  var lapLength = lapString.length;
-
-  if (Number(lapString[lapLength - 1]) >= Number(lapString[lapLength - 2])) {
-    return;
-  }
-  if (Number(lapString[lapLength - 2]) > Number(lapString[lapLength - 3])) {
-    return;
-  }
-
-  addMark(a, kasokuTxt, kasokuCol);
+function applyRaceFlags(flags, a, isFemale, isWinner) {
+  setRaceFlagMark(a, hinTxt, hinCol, "mares_only", isFemale && flags.mares_only === 1);
+  setRaceFlagMark(
+    a,
+    kasokuTxt,
+    kasokuCol,
+    "acceleration_lap",
+    isWinner && flags.acceleration_lap === 1,
+  );
 }
 
-function kaiseki() {
+function setRaceFlagMark(a, text, color, flagName, enabled) {
+  a.children('nobr[data-race-flag="' + flagName + '"]').remove();
+  if (!enabled) {
+    return;
+  }
+  var mark = $("<nobr></nobr>", { text }).attr("data-race-flag", flagName);
+  mark.css("background-color", color);
+  a.prepend(mark);
+}
+
+async function loadRaceFlags(raceIds) {
+  var flags = {};
+  for (var start = 0; start < raceIds.length; start += 100) {
+    var params = new URLSearchParams();
+    raceIds.slice(start, start + 100).forEach((raceId) =>
+      params.append("race_id", raceId),
+    );
+    var response = await fetch(
+      "http://localhost:5000/race_flags?" + params.toString(),
+    );
+    if (!response.ok) {
+      throw new Error("race_flags lookup failed: HTTP " + response.status);
+    }
+    var data = await response.json();
+    if (!data || !data.flags || typeof data.flags !== "object") {
+      throw new Error("race_flags lookup returned an invalid response");
+    }
+    Object.assign(flags, data.flags);
+  }
+  return flags;
+}
+
+async function saveRaceFlags(flags, forceUpdate = false) {
+  if (flags.length == 0) {
+    return 0;
+  }
+  var response = await fetch("http://localhost:5000/race_flags", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ race_flags: flags, force: forceUpdate }),
+  });
+  if (!response.ok) {
+    throw new Error("race_flags save failed: HTTP " + response.status);
+  }
+  var data = await response.json();
+  return data.saved_count;
+}
+
+async function kaiseki() {
   var count = 0;
+  var isFemale = $(".horse_title").find("p").text().indexOf("牝") != -1;
+  var races = [];
+  var seenRaceIds = new Set();
   $($(".db_h_race_results").find("a").get().reverse()).each(function () {
     var horseUrl = $(this).attr("href");
     if (
@@ -140,11 +181,67 @@ function kaiseki() {
       return true;
     }
 
-    ajax(horseUrl).then((html) => {
-      hinba(html, a);
-      kasoku(html, a);
-    });
+    var isWinner =
+      a
+        .closest("tr")
+        .find("td:eq(" + tyakuIndex + ")")
+        .text() == "1";
+    if (!isFemale && !isWinner) {
+      return true;
+    }
+
+    var raceId = horseUrl.match(/\/race\/([A-Za-z0-9]+)/);
+    if (!raceId || seenRaceIds.has(raceId[1])) {
+      return true;
+    }
+    seenRaceIds.add(raceId[1]);
+    races.push({ raceId: raceId[1], horseUrl, a, isWinner });
   });
+
+  if (races.length == 0) {
+    return;
+  }
+
+  var cachedFlags = {};
+  try {
+    cachedFlags = await loadRaceFlags(races.map((race) => race.raceId));
+  } catch (error) {
+    console.error("レースフラグのDB読込に失敗しました。HTMLから確認します。", error);
+  }
+
+  var updates = [];
+  await Promise.all(
+    races.map(async (race) => {
+      var flags = cachedFlags[race.raceId];
+      if (
+        flags &&
+        (flags.mares_only === 0 || flags.mares_only === 1) &&
+        (flags.acceleration_lap === 0 || flags.acceleration_lap === 1)
+      ) {
+        applyRaceFlags(flags, race.a, isFemale, race.isWinner);
+        return;
+      }
+
+      try {
+        var html = await ajax(race.horseUrl);
+        var parsedFlags = parseRaceFlags(html);
+        if (!parsedFlags) {
+          console.warn("レースフラグをHTMLから取得できませんでした:", race.raceId);
+          return;
+        }
+        applyRaceFlags(parsedFlags, race.a, isFemale, race.isWinner);
+        updates.push({ race_id: race.raceId, ...parsedFlags });
+      } catch (error) {
+        console.error("レースフラグのHTML取得に失敗しました:", race.raceId, error);
+      }
+    }),
+  );
+
+  try {
+    await saveRaceFlags(updates);
+  } catch (error) {
+    console.error("レースフラグのDB保存に失敗しました。", error);
+  }
 }
 
 function paceReplace(paceArray) {

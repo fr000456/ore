@@ -151,6 +151,183 @@ class RaceEntryStorageTests(unittest.TestCase):
             2,
         )
 
+    def test_result_page_accepts_hk_race_id(self):
+        response = self._post(
+            page_type="result",
+            html=RESULT_HTML,
+            race={**self.race, "race_id": "2025H1020105"},
+        )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(
+            self.connection.execute(
+                "SELECT race_id FROM race_master"
+            ).fetchone()[0],
+            "2025H1020105",
+        )
+
+    def test_race_entries_accepts_hk_race_id(self):
+        self.connection.execute(
+            """
+            CREATE TABLE horse_data_dtl (
+                race_id INTEGER NOT NULL,
+                horse_id TEXT,
+                horse_number INTEGER,
+                gate INTEGER,
+                finish_position INTEGER
+            )
+            """
+        )
+        self.connection.executemany(
+            """
+            INSERT INTO horse_data_dtl
+                (race_id, horse_id, horse_number, gate, finish_position)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            [
+                ("2024H1120805", "000a02487d", 1, None, 1),
+                ("2024H1120805", "000a01fd92", 12, None, 2),
+            ],
+        )
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get("/race_entries/2024H1120805")
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(
+            [entry["horse_id"] for entry in response.get_json()],
+            ["000a02487d", "000a01fd92"],
+        )
+
+    def test_race_flags_read_write_and_preserve_known_values(self):
+        race_id = self.race["race_id"]
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get(f"/race_flags?race_id={race_id}")
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(
+            response.get_json()["flags"][race_id],
+            {"mares_only": None, "acceleration_lap": None},
+        )
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.post(
+                "/race_flags",
+                json={
+                    "race_flags": [{
+                        "race_id": race_id,
+                        "mares_only": True,
+                        "acceleration_lap": 0,
+                    }]
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["saved_count"], 1)
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.post(
+                "/race_flags",
+                json={
+                    "race_flags": [{
+                        "race_id": race_id,
+                        "mares_only": None,
+                        "acceleration_lap": 1,
+                    }]
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get(f"/race_flags?race_id={race_id}")
+        self.assertEqual(
+            response.get_json()["flags"][race_id],
+            {"mares_only": 1, "acceleration_lap": 0},
+        )
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.post(
+                "/race_flags",
+                json={
+                    "force": True,
+                    "race_flags": [{
+                        "race_id": race_id,
+                        "mares_only": 0,
+                        "acceleration_lap": 1,
+                    }]
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get(f"/race_flags?race_id={race_id}")
+        self.assertEqual(
+            response.get_json()["flags"][race_id],
+            {"mares_only": 0, "acceleration_lap": 1},
+        )
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.post(
+                "/race_flags",
+                json={
+                    "force": True,
+                    "race_flags": [{
+                        "race_id": race_id,
+                        "mares_only": 0,
+                        "acceleration_lap": None,
+                    }]
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get(f"/race_flags?race_id={race_id}")
+        self.assertEqual(
+            response.get_json()["flags"][race_id],
+            {"mares_only": 0, "acceleration_lap": None},
+        )
+
+    def test_race_flags_reject_invalid_values(self):
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.post(
+                "/race_flags",
+                json={
+                    "race_flags": [{
+                        "race_id": self.race["race_id"],
+                        "mares_only": 2,
+                        "acceleration_lap": 0,
+                    }]
+                },
+            )
+        self.assertEqual(response.status_code, 400, response.get_json())
+
     def test_null_values_do_not_replace_existing_entry_data(self):
         response = self._post(page_type="result", html=RESULT_HTML)
         self.assertEqual(response.status_code, 200)
@@ -243,6 +420,71 @@ class RaceEntryStorageTests(unittest.TestCase):
                         )
                     },
                     {"legacy", "race_master", "race_entry", "race_entry_snapshot"},
+                )
+            finally:
+                migrated_connection.close()
+
+    def test_migration_adds_flags_to_existing_race_master(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "existing.db"
+            connection = sqlite3.connect(database)
+            connection.execute(
+                """
+                CREATE TABLE race_master (
+                    race_id TEXT PRIMARY KEY NOT NULL,
+                    race_date TEXT,
+                    course TEXT,
+                    surface TEXT,
+                    distance INTEGER,
+                    race_class TEXT,
+                    declared_field_size INTEGER,
+                    race_name TEXT,
+                    race_status TEXT,
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO race_master (race_id, first_seen_at, last_seen_at)
+                VALUES ('202611010101', 'first', 'last')
+                """
+            )
+            connection.commit()
+            connection.close()
+
+            backup = migrate(database)
+
+            old_connection = sqlite3.connect(backup)
+            try:
+                old_columns = {
+                    row[1]
+                    for row in old_connection.execute("PRAGMA table_info(race_master)")
+                }
+                self.assertNotIn("mares_only", old_columns)
+                self.assertNotIn("acceleration_lap", old_columns)
+            finally:
+                old_connection.close()
+
+            migrated_connection = sqlite3.connect(database)
+            try:
+                columns = {
+                    row[1]
+                    for row in migrated_connection.execute(
+                        "PRAGMA table_info(race_master)"
+                    )
+                }
+                self.assertIn("mares_only", columns)
+                self.assertIn("acceleration_lap", columns)
+                self.assertEqual(
+                    migrated_connection.execute(
+                        """
+                        SELECT mares_only, acceleration_lap
+                        FROM race_master WHERE race_id = '202611010101'
+                        """
+                    ).fetchone(),
+                    (None, None),
                 )
             finally:
                 migrated_connection.close()

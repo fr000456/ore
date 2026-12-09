@@ -1,4 +1,4 @@
-"""Back up horse_analysis.db, then add the race-entry tables."""
+"""Back up horse_analysis.db, then add race-entry tables and race flags."""
 
 import argparse
 import datetime
@@ -38,6 +38,15 @@ def migrate(database_path):
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute("BEGIN IMMEDIATE")
         create_race_entry_tables(connection)
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(race_master)")
+        }
+        for column in ("mares_only", "acceleration_lap"):
+            if column not in columns:
+                connection.execute(
+                    f"ALTER TABLE race_master ADD COLUMN {column} "
+                    f"INTEGER CHECK ({column} IN (0, 1))"
+                )
         connection.commit()
     except Exception:
         connection.rollback()
@@ -57,7 +66,7 @@ def main():
     )
     args = parser.parse_args()
     backup_path = migrate(args.database)
-    print(f"Race-entry tables created. Backup: {backup_path}")
+    print(f"Race-entry tables and flags migrated. Backup: {backup_path}")
 
 
 if __name__ == "__main__":

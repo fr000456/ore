@@ -10,7 +10,7 @@ import uuid
 from race_page_parser import parse_race_page
 
 
-RACE_ID_PATTERN = re.compile(r"^\d{12}$")
+RACE_ID_PATTERN = re.compile(r"^(?:\d{12}|\d{4}H\d{7})$")
 PAGE_TYPES = {"shutuba", "result"}
 
 CREATE_TABLE_STATEMENTS = (
@@ -25,6 +25,8 @@ CREATE_TABLE_STATEMENTS = (
         declared_field_size INTEGER,
         race_name TEXT,
         race_status TEXT,
+        mares_only INTEGER CHECK (mares_only IN (0, 1)),
+        acceleration_lap INTEGER CHECK (acceleration_lap IN (0, 1)),
         first_seen_at TEXT NOT NULL,
         last_seen_at TEXT NOT NULL
     )
@@ -78,6 +80,65 @@ def create_race_entry_tables(connection):
         connection.execute(statement)
 
 
+def save_race_flags(connection, race_flags, force=False):
+    """Persist race flags, preserving known values unless force is requested."""
+    if not isinstance(race_flags, list):
+        raise ValueError("race_flags must be a list")
+    if not isinstance(force, bool):
+        raise ValueError("force must be a boolean")
+
+    now = utc_now()
+    normalized_flags = []
+    seen_race_ids = set()
+    for item in race_flags:
+        if not isinstance(item, dict):
+            raise ValueError("each race flag must be an object")
+
+        race_id = item.get("race_id")
+        if not isinstance(race_id, str) or not RACE_ID_PATTERN.fullmatch(race_id):
+            raise ValueError("race_id must be a supported 12-character race ID")
+        if race_id in seen_race_ids:
+            raise ValueError(f"duplicate race_id: {race_id}")
+        seen_race_ids.add(race_id)
+
+        values = []
+        for field in ("mares_only", "acceleration_lap"):
+            value = item.get(field)
+            if value is not None:
+                if isinstance(value, bool):
+                    value = int(value)
+                elif not isinstance(value, int) or value not in (0, 1):
+                    raise ValueError(f"{field} must be 0, 1, or null")
+            values.append(value)
+        if all(value is None for value in values) and not force:
+            continue
+        normalized_flags.append((race_id, values[0], values[1], now, now))
+
+    if force:
+        upsert_statement = """
+        INSERT INTO race_master (
+            race_id, mares_only, acceleration_lap, first_seen_at, last_seen_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(race_id) DO UPDATE SET
+            mares_only = excluded.mares_only,
+            acceleration_lap = excluded.acceleration_lap
+        """
+    else:
+        upsert_statement = """
+        INSERT INTO race_master (
+            race_id, mares_only, acceleration_lap, first_seen_at, last_seen_at
+        ) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(race_id) DO UPDATE SET
+            mares_only = COALESCE(race_master.mares_only, excluded.mares_only),
+            acceleration_lap = COALESCE(
+                race_master.acceleration_lap, excluded.acceleration_lap
+            )
+        """
+
+    connection.executemany(upsert_statement, normalized_flags)
+    return len(normalized_flags)
+
+
 def _optional_text(value, field):
     if value is None:
         return None
@@ -102,7 +163,7 @@ def _normalize_race(race, entry_count):
         raise ValueError("race must be an object")
     race_id = race.get("race_id")
     if not isinstance(race_id, str) or not RACE_ID_PATTERN.fullmatch(race_id):
-        raise ValueError("race.race_id must be a 12-digit string")
+        raise ValueError("race.race_id must be a supported 12-character race ID")
 
     normalized = {"race_id": race_id}
     for field in ("race_date", "course", "surface", "race_name", "race_status", "track_condition"):

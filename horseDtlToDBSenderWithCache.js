@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.1
+// @version      3.2
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -138,8 +138,98 @@
     });
   }
 
+  function collectRaceLinks() {
+    const raceLinks = [];
+    const seenRaceIds = new Set();
+    const links = document.querySelectorAll(".db_h_race_results a[href]");
+
+    for (const link of links) {
+      const url = new URL(link.href, location.href);
+      if (/\/(list|sum|movie)\//.test(url.pathname)) continue;
+      const match = url.pathname.match(/\/race\/([A-Za-z0-9]+)/);
+      if (!match || seenRaceIds.has(match[1])) continue;
+      seenRaceIds.add(match[1]);
+      raceLinks.push({ raceId: match[1], url: url.href });
+    }
+
+    return raceLinks;
+  }
+
+  function parseRaceFlags(html) {
+    const raceDocument = new DOMParser().parseFromString(html, "text/html");
+    const mainRaceData = raceDocument.querySelector(".mainrace_data");
+    if (!mainRaceData) return null;
+
+    const lapText =
+      raceDocument.querySelector(".race_lap_cell")?.textContent.trim() || "";
+    const laps = lapText ? lapText.split("-").map(Number) : [];
+    let accelerationLap = null;
+    if (laps.length >= 3 && laps.every(Number.isFinite)) {
+      const last = laps.length - 1;
+      accelerationLap =
+        laps[last] < laps[last - 1] && laps[last - 1] <= laps[last - 2] ? 1 : 0;
+    }
+
+    return {
+      mares_only: /牝/.test(mainRaceData.textContent) ? 1 : 0,
+      acceleration_lap: accelerationLap,
+    };
+  }
+
+  async function refreshRaceFlags(status) {
+    const raceLinks = collectRaceLinks();
+    const raceFlags = [];
+    let failed = 0;
+
+    for (let index = 0; index < raceLinks.length; index++) {
+      const race = raceLinks[index];
+      status.textContent =
+        `レースページAJAX取得中 ${index + 1}/${raceLinks.length}` +
+        ` (${race.raceId})・成功${raceFlags.length}件・失敗${failed}件`;
+
+      try {
+        const response = await fetch(race.url, { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const flags = parseRaceFlags(await response.text());
+        if (!flags) {
+          throw new Error("レース情報をHTMLから解析できませんでした");
+        }
+        raceFlags.push({ race_id: race.raceId, ...flags });
+      } catch (error) {
+        failed++;
+        console.error(`レースフラグ再取得失敗 (${race.raceId})`, error);
+      }
+
+      if (index + 1 < raceLinks.length) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, 300 + Math.random() * 200),
+        );
+      }
+    }
+
+    status.textContent = "レースフラグをDBへ再保存中...";
+    const response = await fetch("http://localhost:5000/race_flags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ race_flags: raceFlags, force: true }),
+    });
+    if (!response.ok) {
+      throw new Error(`レースフラグ保存失敗: HTTP ${response.status}`);
+    }
+    const result = await response.json();
+    return {
+      total: raceLinks.length,
+      updated: raceFlags.length,
+      failed,
+      savedCount: result.saved_count,
+    };
+  }
+
   function addForceButton() {
     const btn = document.createElement("button");
+    const status = document.createElement("div");
 
     btn.textContent = "DB強制更新";
 
@@ -159,9 +249,23 @@
     btn.style.borderRadius = "8px";
     btn.style.cursor = "pointer";
 
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    status.style.position = "fixed";
+    status.style.top = "54px";
+    status.style.right = "10px";
+    status.style.zIndex = "99999";
+    status.style.maxWidth = "420px";
+    status.style.padding = "8px 12px";
+    status.style.background = "white";
+    status.style.color = "#333";
+    status.style.border = "1px solid #ccc";
+    status.style.borderRadius = "6px";
+
     btn.onclick = async () => {
       btn.textContent = "更新中...";
       btn.disabled = true;
+      status.textContent = "馬データをDBへ保存中...";
 
       const horseId = location.pathname.match(/horse\/([A-Za-z0-9\-]+)/)?.[1];
 
@@ -176,17 +280,34 @@
 
       const ok = await sendHtmlToServer(horseId, wrapper.innerHTML, true);
 
-      if (ok) {
-        btn.textContent = "完了";
-        btn.style.background = "#4caf50";
-      } else {
-        btn.textContent = "失敗";
+      status.textContent = ok
+        ? "馬データ保存完了。過去レースページをAJAXで再取得中..."
+        : "馬データ保存失敗。フラグ再取得は続行します...";
+
+      try {
+        const result = await refreshRaceFlags(status);
+
+        const hasFailures = !ok || result.failed > 0;
+        status.textContent =
+          `レースフラグAJAX再取得完了: ${result.savedCount}/${result.total}件保存` +
+          `・失敗${result.failed}件` +
+          (ok ? "" : "。馬データ保存には失敗");
+        btn.textContent = hasFailures ? "一部失敗" : "完了";
+        btn.style.background = hasFailures ? "#f44336" : "#4caf50";
+        btn.disabled = false;
+      } catch (error) {
+        console.error("レースフラグ強制更新に失敗しました", error);
+        status.textContent =
+          `レースフラグ更新失敗: ${error.message}` +
+          (ok ? "" : "。馬データ保存にも失敗");
+        btn.textContent = "一部失敗";
         btn.style.background = "#f44336";
         btn.disabled = false;
       }
     };
 
     document.body.appendChild(btn);
+    document.body.appendChild(status);
   }
 
   // =========================
