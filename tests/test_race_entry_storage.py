@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from flask_app import app
 from migrate_race_entry_db import migrate
-from race_entry_storage import create_race_entry_tables
+from race_entry_storage import create_race_entry_tables, save_race_flags
 from race_page_parser import parse_race_page
 
 
@@ -108,6 +108,35 @@ class RaceEntryStorageTests(unittest.TestCase):
             SHUTUBA_HTML,
         ))
         self.assertEqual(json.loads(snapshot[3])[0]["horse_id"], "2024100001")
+
+    def test_race_flags_report_missing_race_entry_record(self):
+        save_race_flags(
+            self.connection,
+            [{
+                "race_id": self.race["race_id"],
+                "mares_only": 0,
+                "acceleration_lap": 0,
+            }],
+            force=True,
+        )
+
+        with patch("flask_app.get_analysis_connection") as get_connection:
+            get_connection.return_value = sqlite3.connect(
+                self.database_path, isolation_level=None
+            )
+            response = self.client.get(
+                f"/race_flags?race_id={self.race['race_id']}"
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(
+            response.get_json()["flags"][self.race["race_id"]],
+            {
+                "mares_only": 0,
+                "acceleration_lap": 0,
+                "has_race_entry": False,
+            },
+        )
 
     def test_result_pages_store_only_numeric_finish_and_keep_each_snapshot(self):
         first = self._post(
@@ -212,7 +241,11 @@ class RaceEntryStorageTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         self.assertEqual(
             response.get_json()["flags"][race_id],
-            {"mares_only": None, "acceleration_lap": None},
+            {
+                "mares_only": None,
+                "acceleration_lap": None,
+                "has_race_entry": False,
+            },
         )
 
         with patch("flask_app.get_analysis_connection") as get_connection:
@@ -255,7 +288,11 @@ class RaceEntryStorageTests(unittest.TestCase):
             response = self.client.get(f"/race_flags?race_id={race_id}")
         self.assertEqual(
             response.get_json()["flags"][race_id],
-            {"mares_only": 1, "acceleration_lap": 0},
+            {
+                "mares_only": 1,
+                "acceleration_lap": 0,
+                "has_race_entry": False,
+            },
         )
 
         with patch("flask_app.get_analysis_connection") as get_connection:
@@ -282,7 +319,11 @@ class RaceEntryStorageTests(unittest.TestCase):
             response = self.client.get(f"/race_flags?race_id={race_id}")
         self.assertEqual(
             response.get_json()["flags"][race_id],
-            {"mares_only": 0, "acceleration_lap": 1},
+            {
+                "mares_only": 0,
+                "acceleration_lap": 1,
+                "has_race_entry": False,
+            },
         )
 
         with patch("flask_app.get_analysis_connection") as get_connection:
@@ -308,7 +349,11 @@ class RaceEntryStorageTests(unittest.TestCase):
             response = self.client.get(f"/race_flags?race_id={race_id}")
         self.assertEqual(
             response.get_json()["flags"][race_id],
-            {"mares_only": 0, "acceleration_lap": None},
+            {
+                "mares_only": 0,
+                "acceleration_lap": None,
+                "has_race_entry": False,
+            },
         )
 
     def test_race_flags_reject_invalid_values(self):
