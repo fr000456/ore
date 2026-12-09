@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.11
+// @version      3.12
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -228,14 +228,44 @@
       throw new Error(`レースフラグ保存失敗: HTTP ${response.status}`);
     }
     const result = await response.json();
+    status.textContent = "保存済みレースフラグをDBから再読込中...";
+    const savedRaceFlags = await loadSavedRaceFlags(raceLinks);
     return {
       total: raceLinks.length,
       updated: raceFlags.length,
       failed,
       savedCount: result.saved_count,
       raceLinks,
-      raceFlags,
+      raceFlags: savedRaceFlags,
     };
+  }
+
+  async function loadSavedRaceFlags(raceLinks) {
+    const flags = [];
+    for (let start = 0; start < raceLinks.length; start += 100) {
+      const batch = raceLinks.slice(start, start + 100);
+      const params = new URLSearchParams();
+      batch.forEach((race) => params.append("race_id", race.raceId));
+
+      const response = await fetch(
+        "http://localhost:5000/race_flags?" + params.toString(),
+      );
+      if (!response.ok) {
+        throw new Error(`レースフラグDB再読込失敗: HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      if (!data || !data.flags || typeof data.flags !== "object") {
+        throw new Error("レースフラグDB再読込の応答が不正です");
+      }
+
+      batch.forEach((race) => {
+        const savedFlags = data.flags[race.raceId];
+        if (savedFlags) {
+          flags.push({ race_id: race.raceId, ...savedFlags });
+        }
+      });
+    }
+    return flags;
   }
 
   function hasCompleteRaceFlags(flags) {
