@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.3
+// @version      1.4
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -154,6 +154,33 @@ function areRaceFlagsComplete(flags) {
   );
 }
 
+function updateRaceFlagWarning(unresolvedCount, title) {
+  var sonogoButton = document.getElementById("sonogo");
+  if (!sonogoButton) {
+    return;
+  }
+
+  var warning = sonogoButton.parentElement.querySelector(
+    '[data-race-flags-warning]',
+  );
+  if (unresolvedCount > 0) {
+    if (!warning) {
+      warning = document.createElement("span");
+      warning.textContent = " ⚠";
+      warning.style.color = "#d97706";
+      warning.style.marginLeft = "4px";
+      sonogoButton.insertAdjacentElement("afterend", warning);
+    }
+    warning.setAttribute("data-race-flags-warning", "unknown");
+    warning.title = title || unresolvedCount + "件のレースでフラグが未確定です";
+    warning.setAttribute("aria-label", warning.title);
+    return;
+  }
+  if (warning && warning.getAttribute("data-race-flags-warning") === "unknown") {
+    warning.remove();
+  }
+}
+
 function setRaceFlagStatus(message) {
   var status = document.getElementById("horseDtlStatus");
   if (!status) {
@@ -230,6 +257,7 @@ async function kaiseki() {
   });
 
   if (races.length == 0) {
+    updateRaceFlagWarning(0);
     return;
   }
 
@@ -246,6 +274,7 @@ async function kaiseki() {
   var resolvedFlags = Object.assign({}, cachedFlags);
   var completedRequests = 0;
   var failedRequests = 0;
+  updateRaceFlagWarning(racesToFetch.length);
   if (racesToFetch.length > 0) {
     setRaceFlagStatus(
       "レースフラグAJAX取得中 0/" + racesToFetch.length + "件",
@@ -291,6 +320,7 @@ async function kaiseki() {
   var unresolvedCount = races.filter(
     (race) => !areRaceFlagsComplete(resolvedFlags[race.raceId]),
   ).length;
+  updateRaceFlagWarning(unresolvedCount);
   if (racesToFetch.length > 0) {
     setRaceFlagStatus("レースフラグをDBへ保存中...");
   }

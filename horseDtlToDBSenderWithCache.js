@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.4
+// @version      3.5
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -227,6 +227,25 @@
     };
   }
 
+  function markRaceFlagsNeedRefresh() {
+    const sonogoButton = document.getElementById("sonogo");
+    if (!sonogoButton) return;
+
+    let warning = sonogoButton.parentElement.querySelector(
+      "[data-race-flags-warning]",
+    );
+    if (!warning) {
+      warning = document.createElement("span");
+      warning.textContent = " ⚠";
+      warning.style.color = "#d97706";
+      warning.style.marginLeft = "4px";
+      sonogoButton.insertAdjacentElement("afterend", warning);
+    }
+    warning.setAttribute("data-race-flags-warning", "stale");
+    warning.title = "フラグを保存しました。画面上の印はまだ更新されていません";
+    warning.setAttribute("aria-label", warning.title);
+  }
+
   function addForceButton() {
     const btn = document.createElement("button");
     const status =
@@ -288,15 +307,15 @@
 
       try {
         const result = await refreshRaceFlags(status);
+        if (result.savedCount > 0) {
+          markRaceFlagsNeedRefresh();
+        }
 
         const hasFailures = !ok || result.failed > 0;
         status.textContent =
           `レースフラグAJAX再取得完了: ${result.savedCount}/${result.total}件保存` +
           `・失敗${result.failed}件` +
-          (ok ? "" : "。馬データ保存には失敗") +
-          (result.savedCount > 0
-            ? "。保存したフラグを画面へ反映するにはページを再読み込みしてください"
-            : "");
+          (ok ? "" : "。馬データ保存には失敗");
         btn.textContent = hasFailures ? "一部失敗" : "完了";
         btn.style.background = hasFailures ? "#f44336" : "#4caf50";
         btn.disabled = false;
