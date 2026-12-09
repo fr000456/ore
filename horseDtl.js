@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.10
+// @version      1.11
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -194,7 +194,7 @@ async function kaiseki() {
     updateRaceFlagWarning(
       race.a[0],
       race.raceId,
-      !areRaceFlagsComplete(flags) || flags.has_race_entry !== true,
+      !areRaceFlagsComplete(flags),
     );
   });
 }

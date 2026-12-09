@@ -1031,34 +1031,21 @@ def race_flags():
             placeholders = ','.join('?' for _ in race_ids)
             rows = connection.execute(
                 f'''
-                SELECT master.race_id, master.mares_only, master.acceleration_lap,
-                       EXISTS (
-                           SELECT 1
-                           FROM race_entry AS entry
-                           WHERE entry.race_id = master.race_id
-                       ) AS has_race_entry
-                FROM race_master AS master
-                WHERE master.race_id IN ({placeholders})
+                SELECT race_id, mares_only, acceleration_lap
+                FROM race_master
+                WHERE race_id IN ({placeholders})
                 ''',
                 race_ids,
             ).fetchall()
             stored_flags = {
-                row[0]: {
-                    'mares_only': row[1],
-                    'acceleration_lap': row[2],
-                    'has_race_entry': bool(row[3]),
-                }
+                row[0]: {'mares_only': row[1], 'acceleration_lap': row[2]}
                 for row in rows
             }
             return jsonify({
                 'flags': {
                     race_id: stored_flags.get(
                         race_id,
-                        {
-                            'mares_only': None,
-                            'acceleration_lap': None,
-                            'has_race_entry': False,
-                        },
+                        {'mares_only': None, 'acceleration_lap': None},
                     )
                     for race_id in race_ids
                 }
