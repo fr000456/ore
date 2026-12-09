@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.10
+// @version      3.11
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -288,9 +288,9 @@
     const flagsByRaceId = new Map(
       raceFlags.map((flags) => [flags.race_id, flags]),
     );
-    const isFemale = document
-      .querySelector(".horse_title p")
-      ?.textContent.includes("牝") || false;
+    const isFemale = Array.from(
+      document.querySelectorAll(".horse_title p"),
+    ).some((paragraph) => paragraph.textContent.includes("牝"));
     const raceResultsTable = document.querySelector(".db_h_race_results");
     const finishHeader = Array.from(
       raceResultsTable?.querySelectorAll("th") || [],
