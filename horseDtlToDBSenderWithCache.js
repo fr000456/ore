@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.2
+// @version      3.3
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -229,7 +229,9 @@
 
   function addForceButton() {
     const btn = document.createElement("button");
-    const status = document.createElement("div");
+    const status =
+      document.getElementById("horseDtlStatus") || document.createElement("div");
+    status.id = "horseDtlStatus";
 
     btn.textContent = "DB強制更新";
 
@@ -307,7 +309,9 @@
     };
 
     document.body.appendChild(btn);
-    document.body.appendChild(status);
+    if (!document.body.contains(status)) {
+      document.body.appendChild(status);
+    }
   }
 
   // =========================
