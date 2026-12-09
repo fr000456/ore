@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.5
+// @version      1.6
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -328,8 +328,8 @@ async function kaiseki() {
       areRaceFlagsComplete(resolvedFlags[race.raceId]) ? null : "unknown",
     );
   });
-  if (racesToFetch.length > 0) {
-    setRaceFlagStatus("レースフラグをDBへ保存中...");
+  if (updates.length > 0) {
+    setRaceFlagStatus("レースフラグをDBへ保存中 " + updates.length + "件...");
   }
 
   var savedCount = 0;
