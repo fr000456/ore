@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtl
 // @namespace    http://tampermonkey.net/
-// @version      1.8
+// @version      1.9
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtl.js
 // @description  netkeiba馬ページ拡張
@@ -161,25 +161,11 @@ async function kaiseki() {
       return true;
     }
 
-    //牝馬＆一着じゃなかったら終わり
-    if (
-      $(".horse_title").find("p").text().indexOf("牝") == -1 &&
-      a
-        .closest("tr")
-        .find("td:eq(" + tyakuIndex + ")")
-        .text() != "1"
-    ) {
-      return true;
-    }
-
     var isWinner =
       a
         .closest("tr")
         .find("td:eq(" + tyakuIndex + ")")
         .text() == "1";
-    if (!isFemale && !isWinner) {
-      return true;
-    }
 
     var raceId = horseUrl.match(/\/race\/([A-Za-z0-9]+)/);
     if (!raceId || seenRaceIds.has(raceId[1])) {
