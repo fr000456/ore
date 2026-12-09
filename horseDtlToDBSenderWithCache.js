@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.3
+// @version      3.4
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -293,7 +293,10 @@
         status.textContent =
           `レースフラグAJAX再取得完了: ${result.savedCount}/${result.total}件保存` +
           `・失敗${result.failed}件` +
-          (ok ? "" : "。馬データ保存には失敗");
+          (ok ? "" : "。馬データ保存には失敗") +
+          (result.savedCount > 0
+            ? "。保存したフラグを画面へ反映するにはページを再読み込みしてください"
+            : "");
         btn.textContent = hasFailures ? "一部失敗" : "完了";
         btn.style.background = hasFailures ? "#f44336" : "#4caf50";
         btn.disabled = false;
