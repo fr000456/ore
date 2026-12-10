@@ -120,8 +120,8 @@
       const p = (async () => {
         // race_idをURLから抽出
         const raceId = (
-          raceUrl.match(/\/race\/(\d{12})/) ||
-          raceUrl.match(/race_id=(\d{12})/) ||
+          raceUrl.match(/\/race\/((?:\d{12}|\d{4}H\d{7}))/) ||
+          raceUrl.match(/race_id=((?:\d{12}|\d{4}H\d{7}))/) ||
           []
         )[1];
         if (!raceId) {

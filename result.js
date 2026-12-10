@@ -19,6 +19,7 @@
 (function () {
   "use strict";
   const $ = window.jQuery || jQuery;
+  const RACE_ID_PATTERN = /^(?:\d{12}|\d{4}H\d{7})$/;
 
   // race.netkeiba.com/race/result.html ではテーブルクラスが RaceTable01
   function isMainResultPage() {
@@ -77,15 +78,25 @@
     const dateMatch = introText.match(
       /(\d{4})年\s*(\d{1,2})月\s*(\d{1,2})日/,
     );
-    const courseMatch = introText.match(
+    const domesticCourseMatch = introText.match(
       /(東京|中山|京都|阪神|新潟|中京|札幌|函館|福島|小倉)/,
     );
+    const locationText =
+      doc
+        .querySelector(".data_intro .smalltxt")
+        ?.textContent.replace(/\s+/g, " ")
+        .trim() || "";
+    const foreignCourseMatch = locationText.match(
+      /\d{4}年\s*\d{1,2}月\s*\d{1,2}日\s+(.+)$/,
+    );
+    const course =
+      domesticCourseMatch?.[1] || foreignCourseMatch?.[1]?.trim() || null;
     const surfaceDistanceMatch = introText.match(
       /(芝|ダート|ダ|障)[ 　・()（）左右内外]*?(\d+)\s*m/,
     );
     const raceName = intro?.querySelector("h1")?.textContent.trim() || null;
 
-    if (!dateMatch || !courseMatch || !surfaceDistanceMatch) {
+    if (!dateMatch || !course || !surfaceDistanceMatch) {
       throw new Error(
         `結果ページからレース情報を取得できません (race_id=${raceId})`,
       );
@@ -102,7 +113,7 @@
     return {
       race_id: raceId,
       race_date: `${dateMatch[1]}/${dateMatch[2].padStart(2, "0")}/${dateMatch[3].padStart(2, "0")}`,
-      course: courseMatch[1],
+      course,
       surface: { 芝: "芝", ダ: "ダート", ダート: "ダート", 障: "障害" }[
         surfaceDistanceMatch[1]
       ],
@@ -174,7 +185,9 @@
   }
 
   async function saveResultRacePage(table) {
-    const raceId = window.location.pathname.match(/\/race\/(\d{12})\/?$/)?.[1];
+    const raceId = window.location.pathname.match(
+      /\/race\/((?:\d{12}|\d{4}H\d{7}))\/?$/,
+    )?.[1];
     if (!raceId || window.location.hostname !== "db.netkeiba.com") {
       throw new Error("結果ページまたはレースIDが不正です。");
     }
@@ -324,7 +337,7 @@
           const raceId = new URLSearchParams(window.location.search).get(
             "race_id",
           );
-          if (!raceId || !/^\d{12}$/.test(raceId)) {
+          if (!raceId || !RACE_ID_PATTERN.test(raceId)) {
             status.textContent = "race_idが取得できませんでした";
             return;
           }
@@ -373,52 +386,15 @@
   }
 
   (function ($$) {
-    function kettou() {
-      $$(".race_table_01")
-        .find('a[href*="/horse/"]')
-        .each(function (index) {
-          ajax($$(this).attr("href")).then((html) => {
-            kettouFunc(html, $$(this), index, "all");
-          });
-        });
-    }
-    function appendMenu() {
+    function initResultDetails() {
       try {
-        var kaisekiUl = $$("<ul></ul>", {
-          id: "kaisekiUl",
-          class: "race_deta_menu",
-        });
-
-        // race_deta_menu 内に追加
-        $$(".race_deta_menu").append(kaisekiUl);
-
-        // UI構築
-        kaisekiUl.append("<br><br>");
-        kaisekiUl.append(
-          '<li><input placeholder="血統1" type="text" id="kettou1" size="12"></li>',
-        );
-        kaisekiUl.append(
-          '<li><input placeholder="血統2" type="text" id="kettou2" size="12"></li>',
-        );
-        kaisekiUl.append(
-          '<li><input type="button" value="血統" id="kettou"></li>',
-        );
-
-        // イベント設定
-        $$("#kettou").on("click", () => kettou());
-
-        // 初期値
-        $$("#kettou1").val("Danzig");
-        $$("#kettou2").val("Nijinsky");
-
-        // 別処理
         sonogo();
       } catch (e) {
-        console.log("メニュー生成エラー:", e);
+        console.log("レース結果初期化エラー:", e);
       }
     }
     function init() {
-      appendMenu();
+      initResultDetails();
       waitForResultTable(addResultSaveButton);
     }
 

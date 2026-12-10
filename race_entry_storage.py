@@ -10,7 +10,7 @@ import uuid
 from race_page_parser import parse_race_page
 
 
-RACE_ID_PATTERN = re.compile(r"^(?:\d{12}|\d{4}H\d{7})$")
+RACE_ID_PATTERN = re.compile(r"^(?:[A-Za-z0-9]{12}|\d{4}H\d{7})$")
 PAGE_TYPES = {"shutuba", "result"}
 
 CREATE_TABLE_STATEMENTS = (
