@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.12
+// @version      3.13
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -179,8 +179,15 @@
         laps[last] < laps[last - 1] && laps[last - 1] <= laps[last - 2] ? 1 : 0;
     }
 
+    // 牝馬限定戦の判定: smalltxt クラスから出走条件を抽出
+    const smallText = mainRaceData.querySelector(".smalltxt");
+    const conditionText = smallText ? smallText.textContent : "";
+    // 出走条件に「牝」が含まれ「牡」が含まれない場合のみ牝馬限定
+    // 例: "牝(指)(定量)" = 牝馬限定, "牡・牝(指)(定量)" = 牡牝混合
+    const isMaresOnly = (/牝/.test(conditionText) && !/牡/.test(conditionText)) ? 1 : 0;
+
     return {
-      mares_only: /牝/.test(mainRaceData.textContent) ? 1 : 0,
+      mares_only: isMaresOnly,
       acceleration_lap: accelerationLap,
     };
   }
