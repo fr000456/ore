@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kaiseki
 // @namespace    http://tampermonkey.net/
-// @version      0.8
+// @version      0.10
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @match        https://race.netkeiba.com/race/shutuba.html*
@@ -1511,6 +1511,60 @@
     });
   }
 
+  function displayPaceForecast(predictions, table) {
+    $(".kaiseki-pace-forecast").remove();
+    if (!table.length) return;
+
+    const counts = [0, 0, 0];
+    let fieldSize = 0;
+    let classified = 0;
+    predictions.forEach((prediction) => {
+      if (prediction.excluded || prediction.error) return;
+      fieldSize++;
+      const style = prediction.features?.style_dominant_group;
+      if (Number.isInteger(style) && style >= 0 && style < counts.length) {
+        counts[style]++;
+        classified++;
+      }
+    });
+
+    const summary = $("<div>", {
+      class: "kaiseki-pace-forecast",
+      role: "status",
+    }).css({
+      margin: "8px 0",
+      padding: "8px 12px",
+      border: "1px solid #c9d8e8",
+      borderRadius: "4px",
+      backgroundColor: "#f5f9fc",
+      color: "#333",
+      lineHeight: "1.6",
+    });
+    summary.append(
+      $("<strong>").text("展開目安（直近走の脚質構成）"),
+      $("<div>").text(
+        `先行型 ${counts[0]}頭 / 中団型 ${counts[1]}頭 / 差し・追込型 ${counts[2]}頭（脚質判定 ${classified}/${fieldSize}頭）`,
+      ),
+    );
+
+    let outlook = "脚質データが少ないため、展開傾向は判定保留です。";
+    if (classified >= 3 && classified / Math.max(fieldSize, 1) >= 0.5) {
+      if (counts[0] >= 3 && counts[0] / classified >= 0.4) {
+        outlook =
+          "先行型が多め。前方での位置取り争いが起きる可能性があり、差し・追込勢にも注意。";
+      } else if (classified >= 4 && counts[0] <= 1) {
+        outlook = "先行型が少なめ。流れが落ち着き、前残りになる可能性に注意。";
+      } else {
+        outlook = "脚質は分散。隊列やスタート次第で展開が変わりそうです。";
+      }
+    }
+    summary.append(
+      $("<div>").text(outlook),
+      $("<small>").text("※脚質構成からの目安です。実際のペースや位置取りを保証するものではありません。"),
+    );
+    table.before(summary);
+  }
+
   let sortOrder = "desc"; // 'desc' = 降順, 'asc' = 昇順
 
   function displayPredictions(predictions, horseLinks, predictionMode = "live", division = null) {
@@ -1562,9 +1616,11 @@
       return typeof ap === "number" && ap >= 6;
     };
     const mainScore = (p) =>
-      division === "gi"
-        ? sortScoreMap[p.horse_id] ?? 0
-        : p.probability_top3 ?? p.probability ?? 0;
+      typeof p.longshot_score === "number"
+        ? p.longshot_score
+        : division === "gi"
+          ? sortScoreMap[p.horse_id] ?? 0
+          : p.probability_top3 ?? p.probability ?? 0;
     const longshotRank = {};
     predictions
       .filter((p) => !p.excluded && !p.error && isLongshot(p))
@@ -1572,8 +1628,9 @@
       .forEach((p, i) => (longshotRank[p.horse_id] = i + 1));
 
     // ヘッダーに「俺指数」「穴指数」カラムを追加
-    const table = $(".ShutubaTable");
+    const table = $(".Shutuba_Table");
     if (table.length > 0) {
+      displayPaceForecast(predictions, table);
       const headerRow = table.find("tr").first();
       const modeLabel = predictionMode === "backtest" ? "（過去検証）" : "";
       const mkHeader = (cls, label) => `
