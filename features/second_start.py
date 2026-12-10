@@ -22,6 +22,9 @@ SECOND_START_FEATURE_NAMES = [
     'prev_l3f_rank_1st',
     'prev_l3f1_finish_4_8',
     'prev_l3f1_margin',
+    'prev_delay_best_l3f',
+    'dirt_2nd_prev_delay_best_l3f',
+    'recent_3_delay_best_l3f_count',
     'prev_bikou_delay',
     'recent_3_bikou_delay_count',
     'recent_3_bikou_any_count',
@@ -67,6 +70,8 @@ def add_second_start_features(features, ctx: FeatureContext):
         features['gate_change_inner_to_outer'] = None
         features['gate_change_outer_to_inner'] = None
 
+    recent3 = history[:3]
+
     # --- previous race: best last-3f near miss ---
     prev_l3f_rank = _num(prev.get('last_3f_rank'))
     prev_finish = _num(prev.get('finish_position'))
@@ -82,11 +87,25 @@ def add_second_start_features(features, ctx: FeatureContext):
         prev_margin if prev_l3f_rank == 1 else None
     )
 
+    # 出遅れたのに上がり最速 = スタート不利を差し切る脚を持つ示唆
+    prev_is_delay = _is_delay(prev.get('bikou')) if prev else False
+    features['prev_delay_best_l3f'] = (
+        int(prev_is_delay and prev_l3f_rank == 1)
+        if prev_l3f_rank is not None else None
+    )
+    features['recent_3_delay_best_l3f_count'] = (
+        sum(
+            1 for r in recent3
+            if _is_delay(r.get('bikou'))
+            and isinstance(r.get('last_3f_rank'), (int, float))
+            and r['last_3f_rank'] == 1
+        ) if recent3 else 0
+    )
+
     # --- result-page remarks (出遅れ/出脚鈍い) ---
     features['prev_bikou_delay'] = (
         int(_is_delay(prev.get('bikou'))) if prev else None
     )
-    recent3 = history[:3]
     features['recent_3_bikou_delay_count'] = (
         sum(1 for r in recent3 if _is_delay(r.get('bikou'))) if recent3 else 0
     )
@@ -101,6 +120,9 @@ def add_second_start_features(features, ctx: FeatureContext):
     weight_delta = _num(features.get('horse_weight_delta'))
     is_dirt_2nd = features.get('is_dirt_2nd') == 1
     is_shortening_2nd = features.get('is_shortening_2nd') == 1
+    features['dirt_2nd_prev_delay_best_l3f'] = int(
+        is_dirt_2nd and features.get('prev_delay_best_l3f') == 1
+    )
     prev_passing_first = _num(features.get('prev_passing_first'))
     gate_outer_to_inner = features.get('gate_change_outer_to_inner') == 1
 

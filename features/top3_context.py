@@ -156,11 +156,19 @@ def add_top3_context_features(features, ctx):
         features['prev_race_nige'] = (
             int(prev_positions[0] == 1) if prev_positions else None
         )
+        features['prev_nige_hanshin_turf_1600'] = int(
+            ctx.target_race_course == '阪神'
+            and ctx.target_race_surface == '芝'
+            and ctx.target_race_distance == 1600
+            and bool(prev_positions)
+            and prev_positions[0] == 1
+        )
         features['prev_race_style_group'] = (
             STYLE_GROUPS.index(prev_style) if prev_style else None
         )
     else:
         features['prev_race_nige'] = None
+        features['prev_nige_hanshin_turf_1600'] = 0
         features['prev_race_style_group'] = None
 
     switch_top3 = 0

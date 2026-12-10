@@ -22,7 +22,6 @@ from train_models_by_condition import prepare_features_for_model
 
 DATASET = 'dataset_v2.pkl'
 CUTOFF = '2025/06/01'
-SURFACE = 'ダート'
 
 
 def is_longshot(s, thr):
@@ -100,13 +99,17 @@ def main():
     ap.add_argument('--thr', type=float, default=6.0)
     ap.add_argument('--rounds', type=int, default=500)
     ap.add_argument('--data', default=DATASET)
+    ap.add_argument('--division', default='maiden')
+    ap.add_argument('--surface', default='ダート')
+    ap.add_argument('--out', default='model_ls_dirt_maiden.pkl')
     args = ap.parse_args()
 
     with open(args.data, 'rb') as f:
         ds = pickle.load(f)
 
     dirt = [s for s in ds['samples']
-            if s['division'] == 'maiden' and s['surface'] == SURFACE]
+            if s['division'] == args.division
+            and (args.surface is None or s['surface'] == args.surface)]
     tr_all = [s for s in dirt if s['race_date'] < CUTOFF]
     te = [s for s in dirt if s['race_date'] >= CUTOFF]
     tr_ls = [s for s in tr_all if is_longshot(s, args.thr)]
