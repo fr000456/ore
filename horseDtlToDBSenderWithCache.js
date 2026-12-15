@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.13
+// @version      3.14
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -197,11 +197,22 @@
     const raceFlags = [];
     let failed = 0;
 
-    for (let index = 0; index < raceLinks.length; index++) {
-      const race = raceLinks[index];
+    // 通信前にDBを確認し、両フラグとも取得済み（nullでない）のレースはAJAXをスキップする
+    status.textContent = "保存済みレースフラグをDBから確認中...";
+    const existingFlags = await loadSavedRaceFlags(raceLinks);
+    let savedFlagsByRaceId = new Map(
+      existingFlags.map((flags) => [flags.race_id, flags]),
+    );
+    const targetRaceLinks = raceLinks.filter(
+      (race) => !hasCompleteRaceFlags(savedFlagsByRaceId.get(race.raceId)),
+    );
+    const skippedCount = raceLinks.length - targetRaceLinks.length;
+
+    for (let index = 0; index < targetRaceLinks.length; index++) {
+      const race = targetRaceLinks[index];
       status.textContent =
-        `レースページAJAX取得中 ${index + 1}/${raceLinks.length}` +
-        ` (${race.raceId})・成功${raceFlags.length}件・失敗${failed}件`;
+        `レースページAJAX取得中 ${index + 1}/${targetRaceLinks.length}` +
+        ` (${race.raceId})・DB取得済みスキップ${skippedCount}件・成功${raceFlags.length}件・失敗${failed}件`;
 
       try {
         const response = await fetch(race.url, { cache: "no-store" });
@@ -218,32 +229,45 @@
         console.error(`レースフラグ再取得失敗 (${race.raceId})`, error);
       }
 
-      if (index + 1 < raceLinks.length) {
+      if (index + 1 < targetRaceLinks.length) {
         await new Promise((resolve) =>
           setTimeout(resolve, 300 + Math.random() * 200),
         );
       }
     }
 
-    status.textContent = "レースフラグをDBへ再保存中...";
-    const response = await fetch("http://localhost:5000/race_flags", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ race_flags: raceFlags, force: true }),
-    });
-    if (!response.ok) {
-      throw new Error(`レースフラグ保存失敗: HTTP ${response.status}`);
+    let savedCount = 0;
+    if (raceFlags.length) {
+      status.textContent = "レースフラグをDBへ再保存中...";
+      const response = await fetch("http://localhost:5000/race_flags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ race_flags: raceFlags, force: true }),
+      });
+      if (!response.ok) {
+        throw new Error(`レースフラグ保存失敗: HTTP ${response.status}`);
+      }
+      const result = await response.json();
+      savedCount = result.saved_count;
     }
-    const result = await response.json();
-    status.textContent = "保存済みレースフラグをDBから再読込中...";
-    const savedRaceFlags = await loadSavedRaceFlags(raceLinks);
+    if (targetRaceLinks.length && raceFlags.length) {
+      status.textContent = "保存済みレースフラグをDBから再読込中...";
+      const fetchedSavedFlags = await loadSavedRaceFlags(targetRaceLinks);
+      fetchedSavedFlags.forEach((flags) => {
+        savedFlagsByRaceId.set(flags.race_id, flags);
+      });
+    }
+    const mergedRaceFlags = raceLinks
+      .map((race) => savedFlagsByRaceId.get(race.raceId))
+      .filter(Boolean);
     return {
       total: raceLinks.length,
       updated: raceFlags.length,
+      skipped: skippedCount,
       failed,
-      savedCount: result.saved_count,
+      savedCount,
       raceLinks,
-      raceFlags: savedRaceFlags,
+      raceFlags: mergedRaceFlags,
     };
   }
 
@@ -402,8 +426,9 @@
 
       const hasFailures = result.failed > 0;
       status.textContent =
-        `レースフラグAJAX再取得完了: ${result.savedCount}/${result.total}件保存` +
-        `・失敗${result.failed}件`;
+        `レースフラグAJAX再取得完了: 新規保存${result.savedCount}件` +
+        `・DB取得済み${result.skipped}件・失敗${result.failed}件` +
+        `（全${result.total}件）`;
       return !hasFailures;
     } catch (error) {
       console.error("レースフラグ更新に失敗しました", error);
