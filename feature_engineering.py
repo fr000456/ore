@@ -646,31 +646,47 @@ def apply_recent_performance_balance(
 
 
 def apply_gi_prev_class_adjustment(probability, features):
-    """G1出走時に前走クラスに基づいて確率を調整する。
+    """G1出走時に前走・前々走クラスに基づいて確率を調整する。
 
     G1前走（クラス9）やOP前走（クラス8）の実績がある馬を
-    適切に評価する。新馬前走はベースラインとする。
+    適切に評価する。前々走クラスも併せて評価し、
+    「前走G1＋前々走G1」を最も高く評価する。
     """
     probability = float(probability)
     if not 0.0 < probability < 1.0:
         return probability
 
     prev_class = features.get('prev_race_class')
+    prev2_class = features.get('prev2_class')
+
+    def norm(cls):
+        try:
+            return int(cls)
+        except (TypeError, ValueError):
+            return None
+
+    prev_class = norm(prev_class)
+    prev2_class = norm(prev2_class)
+
     if prev_class is None:
         return probability
 
-    try:
-        prev_class = int(prev_class)
-    except (TypeError, ValueError):
-        return probability
-
-    # 前走クラス別ブースト係数（G1での3着内率に基づく相対評価）
+    # 前走×前々走クラス別ブースト係数（過去データのG1 3着内率に基づく）
+    # 前走G1 + 前々走G1: 35.7%
+    # 前走G1 + 前々走OP: 27.7%
+    # 前走OP + 前々走G1: 25.2%
+    # 前走OP + その他: 20.5%
+    # 前走G1のみ（前々走不明）: 29.8%
     boost_map = {
-        9: 1.25,   # G1前走: 3着内率29.8%
-        8: 1.10,   # OP前走: 3着内率20.5%
+        (9, 9): 1.40,   # G1 ← G1
+        (9, 8): 1.30,   # G1 ← OP
+        (9, None): 1.25,  # G1 ← 不明
+        (8, 9): 1.25,   # OP ← G1
+        (8, None): 1.10,  # OP ← 不明
     }
 
-    boost = boost_map.get(prev_class, 1.0)
+    key = (prev_class, prev2_class)
+    boost = boost_map.get(key, 1.0)
     if boost == 1.0:
         return probability
 

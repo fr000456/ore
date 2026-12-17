@@ -301,6 +301,12 @@ def add_promotion_base_features(features, ctx):
     else:
         features['prev2_finish'] = None
 
+    # 前々走のクラス
+    if len(race_history) >= 2:
+        features['prev2_class'] = race_history[1].get('race_class')
+    else:
+        features['prev2_class'] = None
+
     # 前々走の距離
     if len(race_history) >= 2:
         features['prev2_distance'] = race_history[1].get('distance')
