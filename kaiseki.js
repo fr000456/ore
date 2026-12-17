@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kaiseki
 // @namespace    http://tampermonkey.net/
-// @version      0.10
+// @version      0.11
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @match        https://race.netkeiba.com/race/shutuba.html*
@@ -1515,13 +1515,13 @@
     $(".kaiseki-pace-forecast").remove();
     if (!table.length) return;
 
-    const counts = [0, 0, 0];
+    const counts = [0, 0, 0, 0];
     let fieldSize = 0;
     let classified = 0;
     predictions.forEach((prediction) => {
       if (prediction.excluded || prediction.error) return;
       fieldSize++;
-      const style = prediction.features?.style_dominant_group;
+      const style = prediction.features?.style_dominant_detailed_group;
       if (Number.isInteger(style) && style >= 0 && style < counts.length) {
         counts[style]++;
         classified++;
@@ -1541,21 +1541,24 @@
       lineHeight: "1.6",
     });
     summary.append(
-      $("<strong>").text("展開目安（直近走の脚質構成）"),
+      $("<strong>").text("展開目安（近走の脚質傾向）"),
       $("<div>").text(
-        `先行型 ${counts[0]}頭 / 中団型 ${counts[1]}頭 / 差し・追込型 ${counts[2]}頭（脚質判定 ${classified}/${fieldSize}頭）`,
+        `逃げ傾向 ${counts[0]}頭 / 先行傾向 ${counts[1]}頭 / 中団型 ${counts[2]}頭 / 差し・追込型 ${counts[3]}頭（脚質判定 ${classified}/${fieldSize}頭）`,
       ),
     );
 
     let outlook = "脚質データが少ないため、展開傾向は判定保留です。";
     if (classified >= 3 && classified / Math.max(fieldSize, 1) >= 0.5) {
-      if (counts[0] >= 3 && counts[0] / classified >= 0.4) {
-        outlook =
-          "先行型が多め。前方での位置取り争いが起きる可能性があり、差し・追込勢にも注意。";
-      } else if (classified >= 4 && counts[0] <= 1) {
-        outlook = "先行型が少なめ。流れが落ち着き、前残りになる可能性に注意。";
+      if (counts[0] >= 2) {
+        outlook = "逃げ傾向の馬が複数。主導権争いが激しくなる可能性に注意。";
+      } else if (counts[0] === 1 && counts[1] >= 3) {
+        outlook = "逃げ傾向は1頭で先行型も多め。単騎で行けるかが展開の鍵。";
+      } else if (counts[0] === 1) {
+        outlook = "逃げ傾向は1頭。単騎で運べれば前残りになる可能性に注意。";
+      } else if (counts[1] >= 3) {
+        outlook = "明確な逃げ傾向は少なく、先行勢が主導権を取るか注目です。";
       } else {
-        outlook = "脚質は分散。隊列やスタート次第で展開が変わりそうです。";
+        outlook = "逃げ傾向が少なく、隊列が落ち着く可能性があります。";
       }
     }
     summary.append(
@@ -1565,7 +1568,7 @@
     table.before(summary);
   }
 
-  let sortOrder = "desc"; // 'desc' = 降順, 'asc' = 昇順
+  let sortOrder = null; // 初期状態は未ソート
 
   function displayPredictions(predictions, horseLinks, predictionMode = "live", division = null) {
     // G1はtop3確率とwin確率のレース内順位ブレンドでソートする。
@@ -1647,12 +1650,16 @@
       `;
       headerRow.append(mkHeader("my-index-header", `俺指数${modeLabel}`));
       headerRow.append(mkHeader("ana-index-header", "穴指数"));
+      headerRow.append(mkHeader("win-rate-header", "勝率"));
 
       headerRow.find(".my-index-header").on("click", function () {
         sortTableByIndex(table, "main");
       });
       headerRow.find(".ana-index-header").on("click", function () {
         sortTableByIndex(table, "ana");
+      });
+      headerRow.find(".win-rate-header").on("click", function () {
+        sortTableByIndex(table, "win");
       });
     }
 
@@ -1705,6 +1712,12 @@
               );
               row.append(
                 `<td class="ana-index-cell" data-ana-sort="${anaRank ? -anaRank : -1e9}" style="text-align: center; font-weight: bold; color: ${anaRank ? "#d2691e" : "#bbb"};"${anaRank ? ' title="穴馬内での指数順位"' : ""}>${anaRank ?? "―"}</td>`,
+              );
+              // 勝率カラム（field_overall_win_count_pctは既にパーセント形式）
+              const winRate = prediction.features?.field_overall_win_count_pct ?? prediction.features?.overall_win_rate ?? null;
+              const winRateDisplay = winRate !== null ? `${winRate.toFixed(1)}%` : "―";
+              row.append(
+                `<td class="win-rate-cell" data-win-sort="${winRate ?? -1}" style="text-align: center; color: #333;">${winRateDisplay}</td>`,
               );
             }
           });
@@ -1760,32 +1773,58 @@
     });
   }
 
-  function sortTableByIndex(table, mode = "main") {
-    // ソート順を切り替え
-    sortOrder = sortOrder === "desc" ? "asc" : "desc";
+  function sortTableByIndex(table, mode = "main", forceOrder = null) {
+    // ソート順を切り替え（forceOrderが指定された場合はその順を固定）
+    if (forceOrder !== null) {
+      sortOrder = forceOrder;
+    } else if (sortOrder === null) {
+      // 初回ソートは降順
+      sortOrder = "desc";
+    } else {
+      sortOrder = sortOrder === "desc" ? "asc" : "desc";
+    }
 
-    const isAna = mode === "ana";
-    const cellClass = isAna ? ".ana-index-cell" : ".my-index-cell";
-    const headerClass = isAna ? ".ana-index-header" : ".my-index-header";
+    let cellClass, headerClass;
+    if (mode === "ana") {
+      cellClass = ".ana-index-cell";
+      headerClass = ".ana-index-header";
+    } else if (mode === "win") {
+      cellClass = ".win-rate-cell";
+      headerClass = ".win-rate-header";
+    } else {
+      cellClass = ".my-index-cell";
+      headerClass = ".my-index-header";
+    }
 
     // アイコンを更新
     const icon = table.find(`${headerClass} .sort_icon i`);
     icon.removeClass("fa-sort fa-sort-down fa-sort-up");
     icon.addClass(sortOrder === "desc" ? "fa-sort-down" : "fa-sort-up");
 
-    // 行を取得（ヘッダーを除外）
-    const rows = table.find("tr").slice(1).toArray();
+    // 行を取得（ヘッダーを除外）- ネストテーブル対策で直接子のみ
+    const tbody = table.children("tbody").first();
+    let rows;
+    if (tbody.length) {
+      rows = tbody.children("tr").slice(1).toArray();
+    } else {
+      rows = table.children("tr").slice(1).toArray();
+    }
 
     // 値でソート
     rows.sort(function (a, b) {
       const cellA = $(a).find(cellClass);
       const cellB = $(b).find(cellClass);
-      const rawA = isAna
-        ? cellA.attr("data-ana-sort")
-        : cellA.attr("data-sort") ?? cellA.attr("data-value");
-      const rawB = isAna
-        ? cellB.attr("data-ana-sort")
-        : cellB.attr("data-sort") ?? cellB.attr("data-value");
+      let rawA, rawB;
+      if (mode === "ana") {
+        rawA = cellA.attr("data-ana-sort");
+        rawB = cellB.attr("data-ana-sort");
+      } else if (mode === "win") {
+        rawA = cellA.attr("data-win-sort");
+        rawB = cellB.attr("data-win-sort");
+      } else {
+        rawA = cellA.attr("data-sort") ?? cellA.attr("data-value");
+        rawB = cellB.attr("data-sort") ?? cellB.attr("data-value");
+      }
       const valA = parseFloat(rawA) || 0;
       const valB = parseFloat(rawB) || 0;
 
@@ -1797,10 +1836,17 @@
     });
 
     // テーブルに行を再追加
-    table.find("tr").slice(1).remove();
-    rows.forEach(function (row) {
-      table.append(row);
-    });
+    if (tbody.length) {
+      tbody.children("tr").slice(1).remove();
+      rows.forEach(function (row) {
+        tbody.append(row);
+      });
+    } else {
+      table.children("tr").slice(1).remove();
+      rows.forEach(function (row) {
+        table.append(row);
+      });
+    }
   }
 
   function doKaiseki(horseData, a, firstBlinkers, targetCourse, targetDistance, targetSurface) {
