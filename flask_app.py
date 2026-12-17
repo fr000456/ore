@@ -959,23 +959,47 @@ def horse_save_status(horse_id):
         ).fetchone()
         saved_through = row[0] if row else None
 
-        # horse_html.db にHTMLが残っているかも確認（なければスキップ不可）
-        html_exists = False
+        db_race_count = 0
         try:
-            with get_connection() as html_conn:
-                html_exists = html_conn.execute(
-                    'SELECT 1 FROM horse_html WHERE horse_id = ?',
-                    (horse_id,),
-                ).fetchone() is not None
+            db_row = conn.execute(
+                'SELECT COUNT(*) FROM horse_data_dtl WHERE horse_id = ?',
+                (horse_id,),
+            ).fetchone()
+            db_race_count = db_row[0] if db_row else 0
         except Exception:
             pass
 
-        skip = bool(saved_through and saved_through >= before and html_exists)
+        # horse_html.db にHTMLが残っているかも確認（なければスキップ不可）
+        html_exists = False
+        html_race_count = 0
+        try:
+            with get_connection() as html_conn:
+                h_row = html_conn.execute(
+                    'SELECT race_count FROM horse_html WHERE horse_id = ?',
+                    (horse_id,),
+                ).fetchone()
+                if h_row:
+                    html_exists = True
+                    html_race_count = h_row[0] or 0
+        except Exception:
+            pass
+
+        # 出走数比較: DB の保存件数が HTML の全件数をカバーしていればスキップ可能。
+        # saved_through_date だけだと古いレースの取りこぼしを見逃すため、
+        # HTML の全レースが DB に保存済みであることも併せて確認する。
+        skip = bool(
+            saved_through
+            and saved_through >= before
+            and html_exists
+            and db_race_count >= html_race_count
+        )
         return jsonify({
             'horse_id': horse_id,
             'before': before,
             'saved_through_date': saved_through,
             'skip': skip,
+            'db_race_count': db_race_count,
+            'html_race_count': html_race_count,
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
