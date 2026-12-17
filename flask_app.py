@@ -1314,6 +1314,8 @@ def run_backtest_v2():
                 'probability': row['probability'],
                 'probability_top3': row.get('probability_top3'),
                 'probability_win': row.get('probability_win'),
+                'probability_longshot': row.get('probability_longshot'),
+                'longshot_score': row.get('longshot_score'),
                 'excluded': row.get('excluded', False),
                 'error': row.get('error'),
                 'actual_finish': row.get('actual_finish'),
@@ -1874,7 +1876,7 @@ def predict():
                 # 予測
                 try:
                     probability = model_instance.predict(X, num_iteration=model_instance.best_iteration)[0]
-                    if model_group == 'condition':
+                    if model_group == 'condition' and race_class != 9:
                         context_probability = None
                         context_base_rate = None
                         if features.get('is_promotion_2nd') == 1:
@@ -2014,7 +2016,13 @@ def predict_v2():
         if parsed_race_date is None:
             return jsonify({'error': 'race_date must be a valid YYYY/MM/DD date'}), 400
 
-        from predict_v2 import division_of, load_division_models, predict_probability
+        from predict_v2 import (
+            division_of,
+            load_division_models,
+            load_longshot_model,
+            predict_probability,
+            predict_longshot_score,
+        )
 
         division = division_of(race_class)
         if division is None:
@@ -2024,6 +2032,7 @@ def predict_v2():
             return jsonify({
                 'error': f'v2 models not trained for division {division}',
             }), 404
+        longshot_model = load_longshot_model(division)
 
         from feature_engineering import calculate_horse_features, get_horse_race_history
 
@@ -2094,20 +2103,30 @@ def predict_v2():
                     continue
                 p_top3 = predict_probability(models['top3'], features)
                 p_win = predict_probability(models['win'], features)
+                p_longshot = predict_longshot_score(longshot_model, features)
                 from feature_engineering import (
                     apply_course_winless_top3_penalty,
                     apply_condition_win_stability_adjustment,
+                    apply_hanshin_jf_main_index_adjustment,
                     apply_same_class_record_boost,
                 )
                 p_top3 = apply_course_winless_top3_penalty(p_top3, features)
                 p_top3 = apply_condition_win_stability_adjustment(p_top3, features)
                 if division == 'condition':
                     p_top3 = apply_same_class_record_boost(p_top3, features)
+                p_top3 = apply_hanshin_jf_main_index_adjustment(
+                    p_top3, target_race_name, features
+                )
+                p_win = apply_hanshin_jf_main_index_adjustment(
+                    p_win, target_race_name, features
+                )
                 predictions.append({
                     'horse_id': horse_id,
                     'probability': p_top3,
                     'probability_top3': p_top3,
                     'probability_win': p_win,
+                    'probability_longshot': p_longshot,
+                    'longshot_score': p_longshot,
                     'features': features,
                 })
             except Exception as e:

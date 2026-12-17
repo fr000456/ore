@@ -692,12 +692,20 @@ def backtest_race(race_id, target_race=None):
             else None
         )
         context_probability = context_probabilities.get(features['horse_id'])
-        final_probability = apply_promotion_second_boost(
-            raw_probability,
-            features.get('is_promotion_2nd'),
-            context_probability=context_probability,
-            context_base_rate=context_model[1] if context_model else None,
-        )
+        rc = features.get('race_class')
+        try:
+            rc = int(rc)
+        except (TypeError, ValueError):
+            rc = None
+        if rc != 9:
+            final_probability = apply_promotion_second_boost(
+                raw_probability,
+                features.get('is_promotion_2nd'),
+                context_probability=context_probability,
+                context_base_rate=context_model[1] if context_model else None,
+            )
+        else:
+            final_probability = raw_probability
         output_rows.append({
             'race_date': target_date,
             'race_id': str(race_id),
