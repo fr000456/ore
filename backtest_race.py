@@ -12,6 +12,7 @@ from scipy.optimize import minimize
 from scipy.special import expit
 
 from feature_engineering import (
+    apply_gi_prev_class_adjustment,
     apply_promotion_second_boost,
     apply_recent_performance_balance,
     apply_unwon_maiden_class_challenge_penalty,
@@ -706,6 +707,10 @@ def backtest_race(race_id, target_race=None):
             )
         else:
             final_probability = raw_probability
+        if rc == 9:
+            final_probability = apply_gi_prev_class_adjustment(
+                final_probability, features
+            )
         output_rows.append({
             'race_date': target_date,
             'race_id': str(race_id),

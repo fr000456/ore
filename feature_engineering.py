@@ -165,12 +165,20 @@ NULL_AS_NAN_FEATURES = SURFACE_FILTERED_FINISH_FEATURES | {
     'style_front_rate',
     'style_closer_rate',
     'style_dominant_group',
+    'style_escape_rate',
+    'style_press_rate',
+    'style_dominant_detailed_group',
     'front_top3_rate_target_surface',
     'closer_top3_rate_target_surface',
+    'escape_top3_rate_target_surface',
+    'press_top3_rate_target_surface',
     'condition_style_front_advantage',
     'condition_style_middle_advantage',
     'condition_style_closer_advantage',
+    'condition_style_escape_advantage',
+    'condition_style_press_advantage',
     'dominant_style_condition_advantage',
+    'dominant_detailed_style_condition_advantage',
     'field_style_front_rate_mean',
     'field_style_closer_rate_mean',
     'style_adv_x_front_crowd',
@@ -327,6 +335,25 @@ def apply_same_class_record_boost(probability, features):
     if not (SAME_CLASS_RECORD_RATE_MIN <= rate < SAME_CLASS_RECORD_RATE_MAX):
         return probability
     return probability * SAME_CLASS_RECORD_BOOST_FACTOR
+
+
+def apply_hanshin_jf_main_index_adjustment(
+    probability, target_race_name, features
+):
+    """Apply experimental JF-only adjustments to main-index probabilities."""
+    if probability is None:
+        return probability
+    race_name_key = race_name_bias.normalize_race_name_key(target_race_name)
+    if race_name_key != '阪神ジュベナイルF':
+        return probability
+
+    adjustment = 0.0
+    horse_weight = features.get('target_horse_weight')
+    if isinstance(horse_weight, (int, float)) and horse_weight >= 450:
+        adjustment += 0.01
+    if features.get('prev_race_nige') == 1:
+        adjustment -= 0.01
+    return min(1.0, max(0.0, probability + adjustment))
 
 
 def calculate_horse_features(
@@ -616,6 +643,40 @@ def apply_recent_performance_balance(
         return probability * bonus_factor
 
     return probability
+
+
+def apply_gi_prev_class_adjustment(probability, features):
+    """G1出走時に前走クラスに基づいて確率を調整する。
+
+    G1前走（クラス9）やOP前走（クラス8）の実績がある馬を
+    適切に評価する。新馬前走はベースラインとする。
+    """
+    probability = float(probability)
+    if not 0.0 < probability < 1.0:
+        return probability
+
+    prev_class = features.get('prev_race_class')
+    if prev_class is None:
+        return probability
+
+    try:
+        prev_class = int(prev_class)
+    except (TypeError, ValueError):
+        return probability
+
+    # 前走クラス別ブースト係数（G1での3着内率に基づく相対評価）
+    boost_map = {
+        9: 1.25,   # G1前走: 3着内率29.8%
+        8: 1.10,   # OP前走: 3着内率20.5%
+    }
+
+    boost = boost_map.get(prev_class, 1.0)
+    if boost == 1.0:
+        return probability
+
+    odds = probability / (1.0 - probability)
+    adjusted_odds = odds * boost
+    return adjusted_odds / (1.0 + adjusted_odds)
 
 
 if __name__ == '__main__':

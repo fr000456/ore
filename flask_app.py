@@ -2131,6 +2131,7 @@ def predict_v2():
                 from feature_engineering import (
                     apply_course_winless_top3_penalty,
                     apply_condition_win_stability_adjustment,
+                    apply_gi_prev_class_adjustment,
                     apply_hanshin_jf_main_index_adjustment,
                     apply_same_class_record_boost,
                 )
@@ -2138,6 +2139,9 @@ def predict_v2():
                 p_top3 = apply_condition_win_stability_adjustment(p_top3, features)
                 if division == 'condition':
                     p_top3 = apply_same_class_record_boost(p_top3, features)
+                if division == 'gi':
+                    p_top3 = apply_gi_prev_class_adjustment(p_top3, features)
+                    p_win = apply_gi_prev_class_adjustment(p_win, features)
                 p_top3 = apply_hanshin_jf_main_index_adjustment(
                     p_top3, target_race_name, features
                 )
