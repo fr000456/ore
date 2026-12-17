@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kaiseki
 // @namespace    http://tampermonkey.net/
-// @version      0.11
+// @version      0.12
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @match        https://race.netkeiba.com/race/shutuba.html*
@@ -1713,9 +1713,9 @@
               row.append(
                 `<td class="ana-index-cell" data-ana-sort="${anaRank ? -anaRank : -1e9}" style="text-align: center; font-weight: bold; color: ${anaRank ? "#d2691e" : "#bbb"};"${anaRank ? ' title="穴馬内での指数順位"' : ""}>${anaRank ?? "―"}</td>`,
               );
-              // 勝率カラム（field_overall_win_count_pctは既にパーセント形式）
-              const winRate = prediction.features?.field_overall_win_count_pct ?? prediction.features?.overall_win_rate ?? null;
-              const winRateDisplay = winRate !== null ? `${winRate.toFixed(1)}%` : "―";
+              // 勝率カラム（ポップアップと同じ probability_win を優先表示）
+              const winRate = prediction.probability_win ?? prediction.features?.overall_win_rate ?? null;
+              const winRateDisplay = winRate !== null ? `${(winRate * 100).toFixed(1)}%` : "―";
               row.append(
                 `<td class="win-rate-cell" data-win-sort="${winRate ?? -1}" style="text-align: center; color: #333;">${winRateDisplay}</td>`,
               );
@@ -1805,7 +1805,8 @@
     const tbody = table.children("tbody").first();
     let rows;
     if (tbody.length) {
-      rows = tbody.children("tr").slice(1).toArray();
+      // tbody にはヘッダーがないので slice(1) 不要
+      rows = tbody.children("tr").toArray();
     } else {
       rows = table.children("tr").slice(1).toArray();
     }
