@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kaiseki
 // @namespace    http://tampermonkey.net/
-// @version      0.12
+// @version      0.13
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @match        https://race.netkeiba.com/race/shutuba.html*
@@ -1568,34 +1568,9 @@
     table.before(summary);
   }
 
-  let sortOrder = null; // 初期状態は未ソート
+  let sortOrder = null;
 
   function displayPredictions(predictions, horseLinks, predictionMode = "live", division = null) {
-    // G1はtop3確率とwin確率のレース内順位ブレンドでソートする。
-    // ホールドアウト検証でtop3単独よりtop3捕捉率が高かったため。
-    const sortScoreMap = {};
-    if (division === "gi") {
-      const ranked3 = [...predictions]
-        .filter((p) => typeof p.probability_top3 === "number" && !p.excluded)
-        .sort((a, b) => (b.probability_top3 ?? 0) - (a.probability_top3 ?? 0));
-      const rankedW = [...predictions]
-        .filter((p) => typeof p.probability_win === "number" && !p.excluded)
-        .sort((a, b) => (b.probability_win ?? 0) - (a.probability_win ?? 0));
-      const rank3 = {};
-      const rankW = {};
-      ranked3.forEach((p, i) => (rank3[p.horse_id] = i + 1));
-      rankedW.forEach((p, i) => (rankW[p.horse_id] = i + 1));
-      predictions.forEach((p) => {
-        if (p.excluded || p.error) {
-          sortScoreMap[p.horse_id] = -1e9;
-        } else {
-          const r3 = rank3[p.horse_id] ?? ranked3.length;
-          const rw = rankW[p.horse_id] ?? rankedW.length;
-          sortScoreMap[p.horse_id] = -(r3 + rw);
-        }
-      });
-    }
-
     // 穴馬判定: 単勝オッズ10倍以上。オッズ未公開時はavg_popularity>=6で代替。
     const oddsByHorse = {};
     $(".HorseName").find("a").each(function () {
@@ -1703,9 +1678,7 @@
               const row = $(this).closest("tr");
               // featuresを取得
               // 指数セルを追加
-              const sortValue = division === "gi"
-                ? (hasError || isExcluded ? -1e9 : (sortScoreMap[horseId] ?? 0))
-                : (hasError || isExcluded ? 0 : probability);
+              const sortValue = hasError || isExcluded ? 0 : probability;
               const anaRank = longshotRank[horseId];
               row.append(
                 `<td class="my-index-cell" data-value="${hasError || isExcluded ? 0 : probability}" data-sort="${sortValue}" style="text-align: center; font-weight: bold; color: ${hasError || isExcluded ? "#777" : "red"}; cursor: pointer;"${hasError || isExcluded ? ' title="クリックして理由を確認"' : titleText ? ` title="${titleText}"` : ""}>${displayValue}${patternMark}</td>`,
