@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         horseDtlToDBSenderWithCache
 // @namespace    netkeiba
-// @version      3.14
+// @version      3.15
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/horseDtlToDBSenderWithCache.js
 // @match        https://db.netkeiba.com/horse/*
@@ -172,7 +172,7 @@
     const lapText =
       raceDocument.querySelector(".race_lap_cell")?.textContent.trim() || "";
     const laps = lapText ? lapText.split("-").map(Number) : [];
-    let accelerationLap = null;
+    let accelerationLap = 0;
     if (laps.length >= 3 && laps.every(Number.isFinite)) {
       const last = laps.length - 1;
       accelerationLap =
