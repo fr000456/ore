@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         kaiseki
 // @namespace    http://tampermonkey.net/
-// @version      0.13
+// @version      0.14
 // @updateURL   https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @downloadURL https://raw.githubusercontent.com/fr000456/ore/main/kaiseki.js
 // @match        https://race.netkeiba.com/race/shutuba.html*
@@ -20,6 +20,120 @@
 // ==/UserScript==
 
 (function ($) {
+  let kaisekiPickupPending = false;
+  let lastPredictions = null;
+
+  function showAiPickupPopup() {
+    const rows = [];
+    $(".Shutuba_Table tr").each(function () {
+      const $row = $(this);
+      const $myCell = $row.find(".my-index-cell").first();
+      if (!$myCell.length) return;
+      const $link = $row.find(".HorseName a").first();
+      if (!$link.length) return;
+      const horseId = ($link.attr("href") || "").match(/horse\/([A-Za-z0-9-]+)/);
+      if (!horseId) return;
+      const prediction = lastPredictions?.find((p) => p.horse_id === horseId[1]);
+      if (!prediction || prediction.error || prediction.excluded) return;
+      const $umaban = $row.find('td[class*="Umaban"]').first();
+      const anaSort = parseFloat($row.find(".ana-index-cell").first().attr("data-ana-sort"));
+      const anaRank = Number.isFinite(anaSort) && anaSort > -1e8 ? -anaSort : null;
+      rows.push({
+        horseNumber: $umaban.text().trim(),
+        horseName: $link.text().trim(),
+        probability: prediction.probability_top3 ?? prediction.probability ?? 0,
+        anaRank,
+      });
+    });
+
+    const topMain = rows.slice().sort((a, b) => b.probability - a.probability).slice(0, 5);
+    const topAna = rows
+      .filter((r) => r.anaRank !== null)
+      .slice()
+      .sort((a, b) => a.anaRank - b.anaRank)
+      .slice(0, 5);
+
+    const fmt = (v) => `${(v * 100).toFixed(1)}%`;
+    const buildTable = (title, list, valueFn) => {
+      const $wrap = $("<div>").css({ margin: "0 16px 16px 0", display: "inline-block", verticalAlign: "top" });
+      $wrap.append($("<div>").css({ fontWeight: "bold", marginBottom: "6px" }).text(title));
+      const $table = $("<table>").css({ borderCollapse: "collapse", fontSize: "14px" });
+      const thead = $("<thead>").append(
+        $("<tr>")
+          .append($("<th>").css({ border: "1px solid #999", padding: "4px 10px", background: "#eee" }).text("馬番"))
+          .append($("<th>").css({ border: "1px solid #999", padding: "4px 10px", background: "#eee" }).text("馬名"))
+          .append($("<th>").css({ border: "1px solid #999", padding: "4px 10px", background: "#eee" }).text(title.replace(" TOP5", ""))),
+      );
+      const tbody = $("<tbody>");
+      if (!list.length) {
+        tbody.append(
+          $("<tr>").append(
+            $("<td colspan=\"3\">").css({ border: "1px solid #999", padding: "6px 10px" }).text("データなし"),
+          ),
+        );
+      } else {
+        list.forEach((r) => {
+          tbody.append(
+            $("<tr>").append(
+              $("<td>").css({ border: "1px solid #999", padding: "4px 10px", textAlign: "center" }).text(r.horseNumber),
+              $("<td>").css({ border: "1px solid #999", padding: "4px 10px" }).text(r.horseName),
+              $("<td>").css({ border: "1px solid #999", padding: "4px 10px", textAlign: "right" }).text(valueFn(r)),
+            ),
+          );
+        });
+      }
+      $table.append(thead, tbody);
+      $wrap.append($table);
+      return $wrap;
+    };
+
+    $(".kaiseki-pickup-popup").remove();
+    const $overlay = $("<div>")
+      .addClass("kaiseki-pickup-popup")
+      .css({
+        position: "fixed",
+        inset: "0",
+        background: "rgba(0,0,0,0.5)",
+        zIndex: 999999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+      })
+      .on("mousedown", (e) => {
+        if (e.target === $overlay[0]) $overlay.remove();
+      });
+
+    const $box = $("<div>")
+      .css({
+        background: "#fff",
+        color: "#000",
+        padding: "16px 20px",
+        borderRadius: "8px",
+        maxWidth: "90vw",
+        maxHeight: "90vh",
+        overflow: "auto",
+        position: "relative",
+      })
+      .append(
+        $("<button class='kaiseki-pickup-close'>").css({
+          position: "absolute",
+          top: "8px",
+          right: "12px",
+          cursor: "pointer",
+          fontSize: "16px",
+        }).text("✕"),
+        $("<div style='font-weight:bold;font-size:16px;margin-bottom:12px;'>AIピックアップ（上位5頭）</div>"),
+      );
+
+    $box.find(".kaiseki-pickup-close").on("click", () => $overlay.remove());
+    $box.append(
+      buildTable("俺指数 TOP5", topMain, (r) => fmt(r.probability)),
+      buildTable("穴指数 TOP5", topAna, (r) => `${r.anaRank}位`),
+    );
+    $overlay.append($box);
+    $("body").append($overlay);
+  }
+
   // -----------------------------------------------------------------------
   // 出馬表から非表示iframeとして読み込まれた馬詳細ページの処理
   // -----------------------------------------------------------------------
@@ -396,7 +510,8 @@
     // AI予想ボタン追加
     $("#AllRaceSubMenu").append(
       '<input type="button" value="AI予想" id="aiPredict"> ' +
-      '<input type="button" value="過去検証" id="aiBacktest">',
+      '<input type="button" value="過去検証" id="aiBacktest"> ' +
+      '<input type="button" value="AIピックアップ" id="aiPickup">',
     );
     if (
       window.location.hostname === "race.netkeiba.com" &&
@@ -465,6 +580,14 @@
     });
     $("#aiBacktest").on("click", function () {
       aiPredict(true);
+    });
+    $("#aiPickup").on("click", function () {
+      if ($(".my-index-cell").length) {
+        showAiPickupPopup();
+      } else {
+        kaisekiPickupPending = true;
+        aiPredict(false);
+      }
     });
   }
 
@@ -1502,6 +1625,10 @@
           response.division,
         );
         activeButton.val(forceBacktest ? "過去検証" : "AI予想");
+        if (kaisekiPickupPending) {
+          kaisekiPickupPending = false;
+          showAiPickupPopup();
+        }
       },
       error: function (xhr, status, error) {
         console.error("AI予想エラー:", error);
@@ -1571,6 +1698,7 @@
   let sortOrder = null;
 
   function displayPredictions(predictions, horseLinks, predictionMode = "live", division = null) {
+    lastPredictions = predictions;
     // 穴馬判定: 単勝オッズ10倍以上。オッズ未公開時はavg_popularity>=6で代替。
     const oddsByHorse = {};
     $(".HorseName").find("a").each(function () {
